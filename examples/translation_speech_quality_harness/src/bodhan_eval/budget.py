@@ -8,17 +8,28 @@ class BudgetExceeded(ValueError):
 _limit: Decimal | None = None
 _reserved = Decimal("0")
 _skipped_calls = 0
+_unpriced_calls = 0
 
 
 def configure_budget(max_cost_inr: float | None) -> None:
-    global _limit, _reserved, _skipped_calls
+    global _limit, _reserved, _skipped_calls, _unpriced_calls
     _limit = Decimal(str(max_cost_inr)) if max_cost_inr is not None else None
     _reserved = Decimal("0")
     _skipped_calls = 0
+    _unpriced_calls = 0
 
 
-def require_live_call(service: str, estimate: Decimal | None = None) -> None:
-    global _reserved, _skipped_calls
+def require_live_call(
+    service: str,
+    estimate: Decimal | None = None,
+    *,
+    allow_unpriced: bool = False,
+) -> None:
+    global _reserved, _skipped_calls, _unpriced_calls
+
+    if estimate is None and allow_unpriced and _limit != 0:
+        _unpriced_calls += 1
+        return
 
     if _limit == 0:
         reason = "cache miss and --max-cost-inr is 0"
@@ -40,4 +51,5 @@ def budget_summary() -> dict:
         "limit_inr": float(_limit) if _limit is not None else None,
         "estimated_reserved_inr": float(_reserved),
         "calls_skipped": _skipped_calls,
+        "unpriced_judge_calls": _unpriced_calls,
     }

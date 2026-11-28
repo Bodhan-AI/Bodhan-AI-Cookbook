@@ -39,6 +39,11 @@ The demo contains 105 rows across Hindi, Tamil, and Bengali. On the
 errors, overlapped all 3 labeled spans, and flagged none of the
 5 reviewed clean translations.
 
+In a separate live evaluation on the 8 labeled rows, Gemini 3.8 Flash
+completed all 8 judgments. Its findings alone detected all 3 injected
+number errors, overlapped all 3 labeled spans, and flagged none of the
+5 reviewed clean translations. These results are from a small labeled subset.
+
 
 ## Architecture
 

@@ -121,10 +121,10 @@ def load_judge_flags(
         if isinstance(cached, list):
             return cached
 
-    require_live_call("LLM judge", estimated_inr)
-
     if not key:
         raise ValueError("Set LLM_API_KEY for an uncached judge request.")
+
+    require_live_call("LLM judge", estimated_inr, allow_unpriced=True)
 
     try:
         response = requests.post(
