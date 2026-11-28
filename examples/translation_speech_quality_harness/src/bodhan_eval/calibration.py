@@ -41,7 +41,7 @@ def span_coordinates(finding: dict) -> tuple[str, str] | None:
 
     return None
 
-    
+
 def evaluate_labels(
     labels_path: Path | None, items_path: Path, *, inline_labels=()
 ) -> dict:

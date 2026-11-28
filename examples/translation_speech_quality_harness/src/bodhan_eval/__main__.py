@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 import sys
 from .numbers import check_numbers
-from .formatting import check_markdown_fences 
+from .formatting import check_markdown_fences
 from .speech import wav_duration_seconds
 from .transcription import transcribe_wav
 from .speech_text import normalized_words, speech_differences, word_error_rate  # word allignement / word error rate
@@ -18,7 +18,7 @@ from .budget import budget_summary, configure_budget
 from sacrebleu.metrics import CHRF
 #from .speech import is_silent_pcm16, wav_duration_seconds
 #from .speech import longest_silent_span, wav_duration_seconds
-    
+
 from .speech import (
     longest_silent_span,
     strongest_clipping_window,
@@ -274,7 +274,7 @@ def main():
                             )
                         else:
                             result["checks_run"].append("speech_word_error_rate")
-                            result["speech_word_error_rate"] = round(wer, 4)     
+                            result["speech_word_error_rate"] = round(wer, 4)
                             result["speech_differences"] = speech_differences(
                                 expected, result["transcript"]
                             )
@@ -307,7 +307,7 @@ def main():
                                     "span_unit": "characters",
                                     "evidence": evidence,
                                 })
-                    
+
 
 
 

@@ -7,3 +7,4 @@ sample_data/*
 !sample_data/.gitkeep
 outputs/*
 !outputs/.gitkeep
+.cache/
