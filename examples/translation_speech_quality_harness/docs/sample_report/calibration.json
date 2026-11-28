@@ -1,0 +1,23 @@
+{
+  "matched_labeled_rows": 8,
+  "unmatched_labeled_rows": 0,
+  "by_category": {
+    "number": {
+      "true_positive": 3,
+      "false_positive": 0,
+      "false_negative": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  },
+  "localization": {
+    "checked_spans": 3,
+    "overlapping_spans": 3,
+    "overlap_rate": 1.0
+  },
+  "false_alarms": {
+    "reviewed_clean_rows": 5,
+    "flagged_clean_rows": 0,
+    "rate": 0.0
+  }
+}
