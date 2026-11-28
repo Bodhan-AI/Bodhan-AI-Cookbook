@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 import requests
 from .budget import require_live_call
+from .retry import post_with_backoff
 
 
 CATEGORIES = {
@@ -124,14 +125,15 @@ def load_judge_flags(
     if not key:
         raise ValueError("Set LLM_API_KEY for an uncached judge request.")
 
-    require_live_call("LLM judge", estimated_inr, allow_unpriced=True)
-
     try:
-        response = requests.post(
-            endpoint,
-            headers={"Authorization": f"Bearer {key}"},
-            json=payload,
-            timeout=60,
+        response = post_with_backoff(
+            lambda: requests.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {key}"},
+                json=payload,
+                timeout=60,
+            ),
+            lambda: require_live_call("LLM judge", estimated_inr, allow_unpriced=True),
         )
     except requests.RequestException as exc:
         raise ValueError(f"Judge request failed: {type(exc).__name__}.") from exc

@@ -253,7 +253,7 @@ def main():
                             start, end = span
                             gap_seconds = end - start
                             entire_clip = start == 0.0 and round(end, 3) == duration
-                            if entire_clip or gap_seconds >= 1.0:
+                            if entire_clip or gap_seconds >= 0.35:
                                 result["flags"].append({
                                     "category": "garbled_audio",
                                     "severity": "major",

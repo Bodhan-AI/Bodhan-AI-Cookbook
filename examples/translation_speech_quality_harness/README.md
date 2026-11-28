@@ -75,6 +75,29 @@ flowchart TD
     WRITE --> SUM["Summarize, calibrate, and compare baseline"]
 ```
 
+## Calibration
+
+`calibration.json` reports precision and recall by error category,
+span overlap, and the false-alarm rate on labeled clean rows.
+
+### Silence threshold
+
+The tuning clips suggested lowering the minimum digital silence
+duration from 1.00 s to 0.35 s. On a fresh set from different source
+sentences, 0.35 s detected 3 of 4 disruptive gaps, compared with 1 of 4
+at 1.00 s. Neither threshold flagged any of the 6 clean clips.
+Two uncertain clips were excluded.
+
+We adopted 0.35 s. The new threshold missed one disruptive gap with
+0.22 s of measured digital silence. The clipping and speech-content
+thresholds remain provisional.
+
+### Judge consistency
+
+Two independent uncached calls agreed on the category and severity
+verdicts for both smoke examples (2/2). The sample is too small to
+determine whether the judge meets the 90% agreement target.
+
 ## Limitations
 
 - The demo metrics cover a small labeled subset. The full set contains

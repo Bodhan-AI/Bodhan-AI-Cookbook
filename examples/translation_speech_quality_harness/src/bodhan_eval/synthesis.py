@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 import requests
 from .budget import require_live_call
+from .retry import post_with_backoff
 
 
 SPEAK_URL = "https://api.bodhan.ai/v1/audio/speech"
@@ -13,22 +14,24 @@ VOICE = "Kavya"
 
 def _request_wav(text: str, language: str) -> bytes:
     estimated_inr = Decimal(len(text)) * Decimal("6") / Decimal("10000")
-    require_live_call("Indic-Speak", estimated_inr)
     key = os.environ.get("BODHAN_SPEAK_KEY", "").strip()
     if not key:
         raise ValueError("BODHAN_SPEAK_KEY is missing.")
 
     try:
-        response = requests.post(
-            SPEAK_URL,
-            headers={"Authorization": f"Bearer {key}"},
-            json={
-                "model": "indic-speak",
-                "input": text,
-                "voice": VOICE,
-                "instructions": json.dumps({"lang": language}),
-            },
-            timeout=60,
+        response = post_with_backoff(
+            lambda: requests.post(
+                SPEAK_URL,
+                headers={"Authorization": f"Bearer {key}"},
+                json={
+                    "model": "indic-speak",
+                    "input": text,
+                    "voice": VOICE,
+                    "instructions": json.dumps({"lang": language}),
+                },
+                timeout=60,
+            ),
+            lambda: require_live_call("Indic-Speak", estimated_inr),
         )
     except requests.RequestException as exc:
         raise ValueError(

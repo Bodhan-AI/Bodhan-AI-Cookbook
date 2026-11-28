@@ -1,8 +1,10 @@
 import json
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 
 from bodhan_eval.formatting import (
@@ -183,3 +185,54 @@ class CliTests(unittest.TestCase):
             self.assertEqual(calibration["by_category"]["number"]["true_positive"], 1)
             self.assertEqual(calibration["false_alarms"]["reviewed_clean_rows"], 6)
             self.assertEqual(calibration["false_alarms"]["flagged_clean_rows"], 0)
+
+    def test_silence_threshold_cli(self):
+        def write_wav(path: Path, samples: list[int]) -> None:
+            with wave.open(str(path), "wb") as audio:
+                audio.setnchannels(1)
+                audio.setsampwidth(2)
+                audio.setframerate(1000)
+                audio.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            write_wav(folder / "gap_340ms.wav", [1000] * 200 + [0] * 340 + [1000] * 200)
+            write_wav(folder / "gap_360ms.wav", [1000] * 200 + [0] * 360 + [1000] * 200)
+            write_wav(folder / "all_silent_200ms.wav", [0] * 200)
+
+            rows = [
+                {"id": "gap-340ms", "lang": "hi", "source": "Test.", "audio": "gap_340ms.wav"},
+                {"id": "gap-360ms", "lang": "hi", "source": "Test.", "audio": "gap_360ms.wav"},
+                {"id": "all-silent-200ms", "lang": "hi", "source": "Test.", "audio": "all_silent_200ms.wav"},
+            ]
+            dataset = folder / "data.jsonl"
+            output = folder / "report"
+            dataset.write_text(
+                "".join(json.dumps(row) + "\n" for row in rows),
+                encoding="utf-8",
+            )
+
+            run = subprocess.run(
+                [
+                    sys.executable, "-m", "bodhan_eval",
+                    "--dataset", str(dataset), "--langs", "hi",
+                    "--out", str(output), "--max-cost-inr", "0",
+                    "--no-judge", "--no-back-translate", "--no-transcribe",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+
+            items = {
+                row["id"]: row
+                for row in (
+                    json.loads(line)
+                    for line in (output / "items.jsonl").read_text(encoding="utf-8").splitlines()
+                )
+            }
+            self.assertEqual(items["gap-340ms"]["flags"], [])
+            self.assertEqual(len(items["gap-360ms"]["flags"]), 1)
+            self.assertEqual(items["gap-360ms"]["flags"][0]["category"], "garbled_audio")
+            self.assertEqual(len(items["all-silent-200ms"]["flags"]), 1)
+            self.assertEqual(items["all-silent-200ms"]["flags"][0]["category"], "garbled_audio")

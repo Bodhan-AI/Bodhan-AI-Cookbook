@@ -8,6 +8,7 @@ from tempfile import NamedTemporaryFile
 import wave
 import requests
 from .budget import require_live_call
+from .retry import post_with_backoff
 
 
 TRANSCRIBE_URL = "https://api.bodhan.ai/v1/audio/transcriptions"
@@ -27,18 +28,20 @@ def estimate_transcription_cost(audio_bytes: bytes) -> Decimal:
 
 def _request_transcript(audio_bytes: bytes, language: str) -> str:
     estimate = estimate_transcription_cost(audio_bytes)
-    require_live_call("Indic-Transcribe", estimate)
     key = os.environ.get("BODHAN_TRANSCRIBE_KEY", "").strip()
     if not key:
         raise ValueError("BODHAN_TRANSCRIBE_KEY is missing.")
 
     try:
-        response = requests.post(
-            TRANSCRIBE_URL,
-            headers={"Authorization": f"Bearer {key}"},
-            files={"file": ("audio.wav", audio_bytes, "audio/wav")},
-            data={"model": "indic-transcribe", "language": language},
-            timeout=60,
+        response = post_with_backoff(
+            lambda: requests.post(
+                TRANSCRIBE_URL,
+                headers={"Authorization": f"Bearer {key}"},
+                files={"file": ("audio.wav", audio_bytes, "audio/wav")},
+                data={"model": "indic-transcribe", "language": language},
+                timeout=60,
+            ),
+            lambda: require_live_call("Indic-Transcribe", estimate),
         )
     except requests.RequestException as exc:
         raise ValueError(
