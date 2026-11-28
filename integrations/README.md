@@ -5,7 +5,7 @@ Guides for using Bodhan models inside third-party frameworks and platforms. Each
 | Integration | Status | What it shows |
 |---|---|---|
 | [OpenAI SDK](openai_sdk/) | ready | Using the official `openai` Python package against Bodhan's OpenAI-compatible `/v1` routes |
-| LiveKit | wanted | Real-time voice agent with `indic-transcribe` and `indic-speak` |
+| [LiveKit](livekit/) | ready | Real-time voice agent with `indic-transcribe` and `indic-speak` |
 | Pipecat | wanted | Voice pipeline with Bodhan STT/TTS services |
 | Twilio / Exotel | wanted | Phone voice agent over media streams |
 | n8n | wanted | No-code transcription and translation workflows |
