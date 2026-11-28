@@ -4,8 +4,15 @@ import json
 import math
 from pathlib import Path
 import sys
+from .entities import check_glossary
 from .numbers import check_numbers
-from .formatting import check_markdown_fences
+from .script_check import check_script
+from .units import check_units
+from .formatting import (
+    check_latex_delimiters,
+    check_markdown_fences,
+    check_markdown_tables,
+)
 from .speech import wav_duration_seconds
 from .transcription import transcribe_wav
 from .speech_text import normalized_words, speech_differences, word_error_rate  # word allignement / word error rate
@@ -16,6 +23,9 @@ from .calibration import evaluate_labels
 from .baseline import write_baseline_diff
 from .budget import budget_summary, configure_budget
 from sacrebleu.metrics import CHRF
+from .units import check_units
+from .entities import check_glossary
+from .formatting import check_latex_delimiters, check_markdown_fences
 #from .speech import is_silent_pcm16, wav_duration_seconds
 #from .speech import longest_silent_span, wav_duration_seconds
 
@@ -141,7 +151,28 @@ def main():
             if isinstance(translation, str) and translation.strip():
                 result["checks_run"] = ["number_preservation", "markdown_fences"]
                 result["flags"] = check_numbers(item["source"], translation)
+                result["checks_run"].append("unit_preservation")
+                result["flags"].extend(check_units(item["source"], translation))
                 result["flags"].extend(check_markdown_fences(translation))
+                result["checks_run"].append("latex_delimiters")
+                result["flags"].extend(
+                    check_latex_delimiters(item["source"], translation)
+                )
+                result["checks_run"].append("markdown_tables")
+                result["flags"].extend(
+                    check_markdown_tables(item["source"], translation)
+                )
+                script_flags = check_script(item["source"], translation, item["lang"])
+                if script_flags is not None:
+                    result["checks_run"].append("script_preservation")
+                    result["flags"].extend(script_flags)
+
+                glossary = item.get("glossary")
+                if isinstance(glossary, dict) and glossary:
+                    result["checks_run"].append("glossary_preservation")
+                    result["flags"].extend(
+                        check_glossary(item["source"], translation, glossary)
+                    )
 
                 reference = item.get("reference")
                 if isinstance(reference, str) and reference.strip():
