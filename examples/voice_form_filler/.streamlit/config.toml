@@ -1,0 +1,15 @@
+# Local tool: serve on this machine only. It has no login, so do not bind it to 0.0.0.0 or publish
+# the port; to use it from another device, forward the port over SSH instead.
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = true
+enableXsrfProtection = true
+maxUploadSize = 20
+
+[browser]
+serverAddress = "localhost"
+gatherUsageStats = false
+
+[theme]
+primaryColor = "#ff6207"

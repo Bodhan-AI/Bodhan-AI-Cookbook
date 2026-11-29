@@ -1,0 +1,218 @@
+<!doctype html>
+<!-- Source of docs/images/architecture.png. Re-render with:
+     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars \
+       --force-device-scale-factor=2 --window-size=1600,1160 --screenshot=docs/images/architecture.png docs/architecture.html -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --ink: #111827; --muted: #6b7280; --line: #e5e7eb;
+    --ocr: #7c3aed; --tr: #2563eb; --tl: #0d9488; --sp: #ea580c; --st: #db2777; --cv: #475569; --ok: #16a34a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1600px; background: var(--bg); font-family: -apple-system, "Inter", "Segoe UI", Helvetica, Arial, sans-serif;
+         color: var(--ink); padding: 36px 40px 40px; }
+  .header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 22px; }
+  h1 { font-size: 30px; font-weight: 750; letter-spacing: -0.02em; }
+  h1 span { color: var(--sp); }
+  .sub { color: var(--muted); font-size: 15px; margin-top: 6px; }
+  .legend { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 760px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px;
+          border-radius: 999px; color: #fff; white-space: nowrap; }
+  .chip.sm { font-size: 11px; padding: 2px 8px; }
+  .ocr { background: var(--ocr); } .tr { background: var(--tr); } .tl { background: var(--tl); }
+  .sp { background: var(--sp); } .st { background: var(--st); } .cv { background: var(--cv); }
+  .json { background: #111827; }
+
+  .journey { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 14px; padding: 14px 18px;
+             box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 14px rgba(16,24,40,.05); margin-bottom: 22px; }
+  .journey .label { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-right: 6px; }
+  .step { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+  .num { width: 26px; height: 26px; border-radius: 50%; background: #fff7ed; color: var(--sp); display: grid; place-items: center;
+         font-size: 13px; font-weight: 700; border: 1.5px solid #fdba74; }
+  .arrow-r { color: #9ca3af; font-size: 18px; margin: 0 2px; }
+
+  .stages { display: grid; grid-template-columns: 1fr 58px 1.08fr 58px 0.82fr; align-items: stretch; margin-bottom: 22px; }
+  .panel { background: var(--card); border-radius: 16px; padding: 18px; position: relative;
+           box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.06); }
+  .panel h2 { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .panel h2 .tag { font-size: 11px; font-weight: 700; color: var(--muted); background: #f3f4f6; padding: 2px 8px; border-radius: 6px; }
+  .panel .desc { font-size: 12.5px; color: var(--muted); margin: 4px 0 14px; }
+  .gap { display: flex; flex-direction: column; align-items: center; justify-content: center; color: #9ca3af; font-size: 10.5px;
+         font-weight: 600; text-align: center; gap: 4px; }
+  .gap .big { font-size: 24px; color: #9ca3af; }
+
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; position: relative; }
+  .card .t { font-size: 13.5px; font-weight: 650; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .card .d { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.42; }
+  .card .d b { color: #374151; font-weight: 600; }
+  .card .file { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; color: #9ca3af; }
+  .down { text-align: center; color: #c0c4cc; font-size: 14px; line-height: 14px; height: 14px; margin: 2px 0; }
+  .accent-ocr { border-left: 3px solid var(--ocr); } .accent-cv { border-left: 3px solid var(--cv); }
+  .accent-tr { border-left: 3px solid var(--tr); } .accent-sp { border-left: 3px solid var(--sp); }
+  .accent-st { border-left: 3px solid var(--st); } .accent-tl { border-left: 3px solid var(--tl); }
+  .accent-json { border-left: 3px solid #111827; background: #fafafa; }
+  .ladder { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+  .rung { font-size: 10.5px; padding: 2px 7px; border-radius: 6px; background: #f5f3ff; color: var(--ocr); font-weight: 600; border: 1px solid #ddd6fe; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+
+  .loop { position: absolute; right: 6px; top: 121px; height: calc(100% - 121px - 144px); width: 24px; }
+  .panel.interview { padding-right: 38px; }
+  .loopnote { position: absolute; right: 30px; top: 50%; transform: translateY(-50%) rotate(-90deg); transform-origin: right center; }
+  .pill { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  .pill.ok { background: #f0fdf4; color: var(--ok); border-color: #bbf7d0; }
+  .outcomes { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+
+  .platform { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1.15fr; gap: 16px; }
+  .pcard { background: var(--card); border-radius: 14px; padding: 16px; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 14px rgba(16,24,40,.05); }
+  .pcard h3 { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .pcard ul { list-style: none; font-size: 12px; color: #4b5563; line-height: 1.55; }
+  .pcard li::before { content: "•"; color: #d1d5db; margin-right: 6px; }
+  .pcard li b { color: #111827; font-weight: 600; }
+  .metric { display: flex; gap: 10px; margin-top: 8px; }
+  .m { flex: 1; background: #f9fafb; border: 1px solid var(--line); border-radius: 10px; padding: 8px; text-align: center; }
+  .m .v { font-size: 20px; font-weight: 750; color: var(--ok); letter-spacing: -0.02em; }
+  .m .k { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  .icon { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; color: #fff; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>Form Saathi <span>·</span> architecture</h1>
+    <div class="sub">A photo of a blank paper form → a voice interview in the user's language → the form filled in, in the script it expects</div>
+  </div>
+  <div class="legend">
+    <span class="chip ocr">indic-ocr</span>
+    <span class="chip tr">indic-translate</span>
+    <span class="chip tl">indic-transliterate</span>
+    <span class="chip sp">indic-speak</span>
+    <span class="chip st">indic-transcribe</span>
+    <span class="chip cv">OpenCV / local</span>
+  </div>
+</div>
+
+<div class="journey">
+  <span class="label">User journey</span>
+  <div class="step"><div class="num">1</div>Photograph or upload a blank form</div><span class="arrow-r">→</span>
+  <div class="step"><div class="num">2</div>Helper checks the detected fields</div><span class="arrow-r">→</span>
+  <div class="step"><div class="num">3</div>Answer each question aloud</div><span class="arrow-r">→</span>
+  <div class="step"><div class="num">4</div>Hear the whole form read back</div><span class="arrow-r">→</span>
+  <div class="step"><div class="num">5</div>Download, print, sign</div>
+</div>
+
+<div class="stages">
+  <!-- ============ A. UNDERSTAND THE FORM ============ -->
+  <div class="panel">
+    <h2>Understand the form <span class="tag">field_detect.py</span></h2>
+    <div class="desc">OCR says <b>what</b> the labels are; OpenCV says <b>where</b> everything is.</div>
+
+    <div class="card accent-cv"><div class="t">Ingest <span class="chip sm cv">local</span></div>
+      <div class="d">Photo / PDF → A4 at 150 DPI, <b>straighten</b> (projection-profile deskew), <b>flatten light</b> for phone photos <span class="file">ingest.py</span></div></div>
+    <div class="down">↓</div>
+    <div class="card accent-cv"><div class="t">Form geometry <span class="chip sm cv">OpenCV</span></div>
+      <div class="d">Answer lines and <b>dotted leaders</b>, <b>tick boxes</b>, <b>comb cells</b>, empty <b>table cells</b>, signature boxes, rows of text. Boxes need a rule on all 4 sides (the shirorekha closes holes too). <span class="file">regions.py</span></div></div>
+    <div class="down">↓</div>
+    <div class="card accent-ocr"><div class="t">Read the labels <span class="chip sm ocr">indic-ocr</span></div>
+      <div class="d">OCR a copy with every rule and box <b>erased</b>; a ladder of fallbacks because dense forms return 502. Cached, failures too.</div>
+      <div class="ladder"><span class="rung">clean</span><span class="rung">original</span><span class="rung">1200 px</span><span class="rung">877 px</span><span class="rung">strips</span></div></div>
+    <div class="down">↓</div>
+    <div class="card accent-cv"><div class="t">Align text ↔ geometry <span class="chip sm cv">DP</span></div>
+      <div class="d">Dynamic programme over character counts + block positions; words split across a row's segments by width ("Name: … Relationship: …").</div></div>
+    <div class="down">↓</div>
+    <div class="card accent-cv"><div class="t">Fields + answer areas <span class="chip sm tr">indic-translate</span></div>
+      <div class="d">Each label gets an area to its <b>right</b>, or <b>below</b> it ("Pincode" over boxes); declarations dropped. Labels glossed to English → <b>kind</b>: name · date · phone · PIN · choice · ID…</div></div>
+    <div class="down">↓</div>
+    <div class="card accent-json"><div class="t">FormSchema <span class="chip sm json">JSON</span></div>
+      <div class="d">fields[ ] → label · kind · label_box · region_type (line | comb | checkbox | cell | box) · regions · options</div></div>
+  </div>
+
+  <div class="gap"><div class="big">→</div>schema</div>
+
+  <!-- ============ B. VOICE INTERVIEW ============ -->
+  <div class="panel interview">
+    <h2>Voice interview, per field <span class="tag">dialogue.py</span></h2>
+    <div class="desc">Questions are written in English from the field's kind, then translated: every language works without hand-written prompts.</div>
+
+    <div class="card accent-sp"><div class="t">Ask <span class="chips"><span class="chip sm tr">indic-translate</span><span class="chip sm sp">indic-speak</span></span></div>
+      <div class="d">"Please tell me the full name." → தயவுசெய்து முழுப் பெயரைச் சொல்லுங்கள். Jargon explained first (nominee, PIN code). Audio cached.</div></div>
+    <div class="down">↓</div>
+    <div class="card accent-st"><div class="t">Listen <span class="chip sm st">indic-transcribe</span></div>
+      <div class="d">Browser mic, ≤25 s, language hint → "சுனிதா தேவி". Garbled output (one character repeated) is rejected.</div></div>
+    <div class="down">↓</div>
+    <div class="card accent-tl"><div class="t">Understand <span class="chips"><span class="chip sm tl">indic-transliterate</span><span class="chip sm tr">indic-translate</span></span></div>
+      <div class="d">Indic digits → ASCII · dates in words → <b>15/08/1990</b> · "six lakh two thousand and one" → <b>602001</b> · Hindi/Bengali number words read from the <b>roman transliteration</b> (translation gets them wrong) · "பெண்" → tick <b>Female</b> <span class="file">normalize.py · indic_numbers.py</span></div></div>
+    <div class="down">↓</div>
+    <div class="card accent-tl"><div class="t">Write it in the form's script <span class="chips"><span class="chip sm tl">transliterate</span><span class="chip sm tr">translate</span></span></div>
+      <div class="d"><b>Names, villages</b> → transliterate (சுனிதா தேவி → SUNITHA DEVI) · <b>occupation, relation, long address</b> → translate (விவசாயி → Farmer) <span class="file">script_policy.py</span></div></div>
+    <div class="down">↓</div>
+    <div class="card accent-sp"><div class="t">Confirm <span class="chips"><span class="chip sm sp">indic-speak</span><span class="chip sm st">indic-transcribe</span></span></div>
+      <div class="d">Validate (10-digit mobile, 6-digit PIN…), read the value back in their words: "சுனிதா தேவி. Is that right?" → yes / no by voice or buttons.</div>
+      <div class="outcomes"><span class="pill ok">yes → next field</span><span class="pill">no → ask again (×3), then type or skip</span></div></div>
+    <svg class="loop" viewBox="0 0 30 100" preserveAspectRatio="none">
+      <path d="M2 96 C 26 96, 26 96, 26 80 L 26 20 C 26 4, 26 4, 2 4" fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>
+      <path d="M8 1 L 2 4 L 8 7" fill="none" stroke="#f87171" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    </svg>
+  </div>
+
+  <div class="gap"><div class="big">→</div>answers</div>
+
+  <!-- ============ C. OUTPUT ============ -->
+  <div class="panel">
+    <h2>Fill and read back <span class="tag">render.py</span></h2>
+    <div class="desc">The original page, with answers where a person would write them.</div>
+    <div class="card accent-cv"><div class="t">Render <span class="chip sm cv">Pillow + raqm</span></div>
+      <div class="d">Each answer in its own area, a font per script, sized like the printed labels. One character per comb cell, ticks in tick boxes, long addresses wrap to the next line.</div></div>
+    <div class="down">↓</div>
+    <div class="card accent-sp"><div class="t">Read-back <span class="chip sm sp">indic-speak</span></div>
+      <div class="d">Every field, in the user's language, joined into one WAV. Fields left for handwriting (Aadhaar, signature) are named.</div></div>
+    <div class="down">↓</div>
+    <div class="card"><div class="t">Download</div>
+      <div class="d">Filled <b>PNG</b> · <b>PDF</b> to print and sign · answers <b>JSON</b></div></div>
+    <div class="down">↓</div>
+    <div class="card" style="background:#fff7ed;border-color:#fed7aa"><div class="t">Print &amp; sign</div>
+      <div class="d">The person signs a form they have <b>heard</b>, in their own language.</div></div>
+  </div>
+</div>
+
+<div class="platform">
+  <div class="pcard">
+    <h3><span class="icon" style="background:var(--sp)">B</span>BodhanClient, the only module that calls the API <span class="file" style="font-family:ui-monospace,Menlo,monospace;font-size:10.5px;color:#9ca3af">bodhan_client.py</span></h3>
+    <ul>
+      <li><b>Route fallback:</b> /translate and /transliterate (404) → /v1/chat/completions, switched once</li>
+      <li><b>Back-off:</b> 429 → wait 8 s, then 20 s, then surface; an exhausted budget stops at once</li>
+      <li><b>Caching:</b> OCR (successes and 502s) and question text/audio on disk</li>
+      <li><b>ephemeral():</b> a client that keeps nothing, for anything derived from answers</li>
+    </ul>
+  </div>
+  <div class="pcard">
+    <h3><span class="icon" style="background:#111827">⌘</span>Surfaces</h3>
+    <ul>
+      <li><b>Streamlit app</b> (app.py): upload → check fields → interview → read-back</li>
+      <li>Bound to <b>127.0.0.1</b> only; key stays server-side</li>
+      <li><b>CLI</b>: detect · fill · demo (a simulated voice interview)</li>
+    </ul>
+  </div>
+  <div class="pcard">
+    <h3><span class="icon" style="background:var(--ok)">✓</span>Privacy by design</h3>
+    <ul>
+      <li>Answers <b>never written to disk</b></li>
+      <li>Aadhaar / PAN / account fields <b>never asked</b>; left for handwriting</li>
+      <li>No companion LLM: data goes to <b>api.bodhan.ai only</b></li>
+      <li>Synthetic sample forms; no real personal data</li>
+    </ul>
+  </div>
+  <div class="pcard">
+    <h3><span class="icon" style="background:var(--tr)">%</span>Measured <span class="file" style="font-family:ui-monospace,Menlo,monospace;font-size:10.5px;color:#9ca3af">samples.py · evaluate.py · tests/</span></h3>
+    <div class="metric">
+      <div class="m"><div class="v">100%</div><div class="k">fields found &amp; placed<br>6 synthetic forms (+photos)</div></div>
+      <div class="m"><div class="v">46/46</div><div class="k">voice loopback<br>Tamil · Hindi · Bengali</div></div>
+      <div class="m"><div class="v">18</div><div class="k">real public forms<br>tested (see README)</div></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
