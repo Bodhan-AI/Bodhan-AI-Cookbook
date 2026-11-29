@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import time
 from pathlib import Path
 
 import requests
+from PIL import Image
 
 from . import config
 
@@ -26,6 +28,16 @@ class BodhanError(RuntimeError):
 
 class OcrFailed(BodhanError):
     """indic-ocr could not transcribe the page (usually a 502 'recognizer … truncated')."""
+
+
+def _pixel_key(png: bytes) -> bytes:
+    """Cache key from the decoded pixels, not the PNG bytes (encoders differ between Pillow versions)."""
+    try:
+        im = Image.open(io.BytesIO(png))
+        im.load()
+        return f"{im.mode}{im.size}".encode() + im.tobytes()
+    except Exception:  # noqa: BLE001 - not an image we can decode: fall back to the raw bytes
+        return png
 
 
 def _error_from(resp: requests.Response) -> BodhanError:
@@ -102,7 +114,7 @@ class BodhanClient:
     # ---------------------------------------------------------------------- OCR
     def ocr_cached(self, png: bytes) -> dict | None:
         """A previously stored OCR result for exactly this image, without calling the API."""
-        cached = self._cache_path("ocr", png, ".json")
+        cached = self._cache_path("ocr", _pixel_key(png), ".json")
         if cached and cached.exists():
             data = json.loads(cached.read_text(encoding="utf-8"))
             return None if "failed" in data else data
@@ -110,7 +122,7 @@ class BodhanClient:
 
     def ocr(self, png: bytes, table_format: str = "html") -> dict:
         """One page image (PNG bytes) -> {'markdown', 'blocks': [...]}. Cached by image hash, failures too."""
-        cached = self._cache_path("ocr", png, ".json")
+        cached = self._cache_path("ocr", _pixel_key(png), ".json")
         if cached and cached.exists():
             data = json.loads(cached.read_text(encoding="utf-8"))
             if "failed" in data:  # this exact image made indic-ocr fail before: don't pay for it again

@@ -14,14 +14,10 @@ WORK_LONG_SIDE = 1754  # A4 at 150 DPI; the layout thresholds in regions.py assu
 def load_pages(data: bytes, filename: str = "") -> list[Image.Image]:
     """PNG/JPEG -> [page]; PDF -> one image per page (rendered at 150 DPI)."""
     if filename.lower().endswith(".pdf") or data[:4] == b"%PDF":
-        import fitz  # PyMuPDF
+        import pypdfium2 as pdfium  # Apache-2.0 / BSD-3 (PDFium)
 
-        doc = fitz.open(stream=data, filetype="pdf")
-        pages = []
-        for page in doc:
-            pix = page.get_pixmap(dpi=150)
-            pages.append(Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB"))
-        return pages
+        doc = pdfium.PdfDocument(data)
+        return [doc[i].render(scale=150 / 72).to_pil().convert("RGB") for i in range(len(doc))]
     img = Image.open(io.BytesIO(data))
     return [ImageOps.exif_transpose(img).convert("RGB")]
 
