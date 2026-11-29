@@ -1,0 +1,8 @@
+{"id": "demo-011-hi-injected-number", "source": "Water boils at 100 °C at sea level.", "lang": "hi", "translation": "समुद्र तल पर पानी 101 डिग्री सेल्सियस पर उबलता है।", "labels": [{"type": "number", "severity": "major", "field": "translation", "span": [18, 21]}], "label_origin": "injected"}
+{"id": "demo-011-ta-injected-number", "source": "Water boils at 100 °C at sea level.", "lang": "ta", "translation": "கடல் மட்டத்தில் நீர் 101°C வெப்பநிலையில் கொதிக்கிறது.", "labels": [{"type": "number", "severity": "major", "field": "translation", "span": [21, 24]}], "label_origin": "injected"}
+{"id": "demo-011-bn-injected-number", "source": "Water boils at 100 °C at sea level.", "lang": "bn", "translation": "সমুদ্রপৃষ্ঠে জল ১০১ ডিগ্রি সেলসিয়াসে ফোটে।", "labels": [{"type": "number", "severity": "major", "field": "translation", "span": [16, 19]}], "label_origin": "injected"}
+{"id":"demo-001-hi","lang":"hi","labels":[],"label_origin":"human"}
+{"id":"demo-001-ta","lang":"ta","labels":[],"label_origin":"human"}
+{"id":"demo-001-bn","lang":"bn","labels":[],"label_origin":"human"}
+{"id":"demo-002-hi","lang":"hi","labels":[],"label_origin":"human"}
+{"id":"demo-002-bn","lang":"bn","labels":[],"label_origin":"human"}
