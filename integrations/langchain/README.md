@@ -20,7 +20,7 @@ This package empowers developers to build multilingual document processing pipel
 
 ### Prerequisites
 
-- Python 3.10 or higher (verified on Python 3.10–3.12 across core, optional PDF rasterization with `pypdfium2`, and Qdrant Local RAG)
+- Python 3.10 or higher (validated locally on Python 3.11; CI workflow targets Python 3.12)
 - A Bodhan AI API key from the [Bodhan Console](https://console.bodhan.ai/)
 
 ### Installation
@@ -60,12 +60,12 @@ Optional Qdrant Local Vector Store dependencies:
 - `qdrant-client==1.20.0`
 
 Optional Groq RAG dependencies:
-- `langchain-groq>=0.2.0`
-- `langchain-huggingface>=0.1.0`
-- `sentence-transformers>=3.0.0`
-- `langchain==1.3.14`
+- `langchain-groq==1.1.3`
+- `langchain-huggingface==1.2.3`
+- `sentence-transformers==6.3.0`
 - `langchain-text-splitters==1.1.3`
-- `python-dotenv>=1.0.0`
+- `langchain==1.3.14`
+- `python-dotenv==1.2.4`
 
 ### Environment Configuration
 
@@ -364,7 +364,7 @@ The RAG pipeline supports two vector-store backends: **Qdrant Local** (`langchai
 | --- | --- | --- |
 | `VECTOR_STORE_PROVIDER=chroma` | `VECTOR_STORE_PROVIDER=qdrant` (default) or `inmemory` | `"chroma"` raises `ValueError` |
 | `CHROMA_PERSIST_DIRECTORY` | `QDRANT_PERSIST_DIRECTORY` (default `.qdrant`) | Guarded if `chroma.sqlite3` exists |
-| `CHROMA_COLLECTION_NAME` | `QDRANT_COLLECTION_NAME` (default `bodhan_rag_docs`) | Passed directly to Qdrant Local |
+| `CHROMA_COLLECTION_NAME` | `QDRANT_COLLECTION_NAME` (default `bodhan_multilingual_rag`) | Passed directly to Qdrant Local |
 | `normalize_metadata_for_chroma` | `normalize_metadata` | Preserves original chunk ID in `original_chunk_id` |
 | `requirements-rag-chroma.txt` | `requirements-rag-qdrant.txt` | Pinned `langchain-qdrant==1.1.0`, `qdrant-client==1.20.0` |
 | `pymupdf` (`requirements-pdf.txt`) | `pypdfium2==5.15.2` | Stdlib PNG encoding, explicit document/page close |
