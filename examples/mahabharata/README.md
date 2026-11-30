@@ -1,60 +1,55 @@
-# Mahabharata
+# Knowledge-graph Q&A with charts
 
-A multilingual, AI-powered Mahabharata exploration system combining Vectorless Graph RAG, LLM reasoning, and dynamic visualization to enable users to explore the epic through natural-language questions.
+Ask a question in English, Hindi or Telugu and get a written answer plus charts, all from a small knowledge graph.
 
-**Bodhan models:** `indic-translate`, `transcribe`, `text-to-speech` (and other models only if implemented)
+**Bodhan models:** `indic-translate`
 **Languages shown:** English, Hindi, Telugu
-**Format:** Interactive AI application
+**Format:** Streamlit app
+
+Demo video: <ADD LINK (YouTube / Google Drive)>
 
 ## What it does
 
-Mahabharata is an interactive AI-powered exploration system that allows users to ask questions about the Mahabharata in their preferred language.
+You type a question in your language. The app answers it from a knowledge graph (the sample one is about the Mahabharata) and draws the charts that best explain the answer. The answer comes back in the language you asked in.
 
-The system combines Bodhan AI's translation capabilities with Groq-hosted GPT-OSS 120B to perform Vectorless Graph RAG, retrieve contextual information, and execute predefined tools. It can also generate dynamic charts and visualizations to explain statistical and analytical questions about the Mahabharata.
+It is useful as a pattern for any question-answering app over structured knowledge: retrieval without a vector database, an LLM that picks charts by itself, and Indic-language support through a single API.
 
-Users can explore historical narratives, characters, relationships, events, and statistical insights through a conversational interface.
+## How it works
 
-## Demo
-
-Watch the complete working demonstration:
-
-https://github.com/user-attachments/assets/REPLACE_WITH_VIDEO_ID
+1. `Bodhan/client.py` translates the question to English (`indic-translate`).
+2. `graph_rag.py` (vectorless Graph RAG): an LLM walks `mahabharata_graph.json` level by level, choosing the relevant keys by name, and collects the text it reaches as context.
+3. `llm.py` gives the context and the 24 chart functions in `charts/` to a Groq-hosted LLM as tools; the LLM writes the answer and picks the charts and their data.
+4. The answer is translated back to your language with Bodhan and shown with the Plotly charts in `app.py`.
 
 ## Setup
 
+Requires Python 3.10+.
+
 ```bash
 cd examples/mahabharata
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env   # then add your keys
 ```
 
-API keys:
-- Bodhan: https://console.bodhan.ai
-- Groq: https://console.groq.com
+Keys: Bodhan from https://console.bodhan.ai, Groq from https://console.groq.com.
 
 ## Run
 
 ```bash
-bash run.sh
+streamlit run app.py
 ```
 
-## How it works
+Pick a language, type a question, click **Ask**. Command-line check without the UI: `python llm.py "Compare the two armies at Kurukshetra"`.
 
-1. **Multilingual Voice Input:** Users can ask questions through voice or text in supported Indic languages.
-2. **Speech Recognition:** Bodhan's `indic-transcribe` converts spoken queries into text.
-3. **Language Translation:** Bodhan's `indic-translate` converts the input into English for LLM processing.
-4. **LLM Reasoning:** Groq-hosted GPT-OSS 120B interprets the query and determines the appropriate execution strategy.
-5. **Vectorless Graph RAG:** The system navigates the knowledge graph to retrieve relevant contextual information without conventional vector similarity retrieval.
-6. **Tool-Based Execution:** The LLM selects and invokes predefined tools to perform analytical operations and generate dynamic visualizations.
-7. **Response Generation:** The LLM synthesizes retrieved information and tool outputs into a contextual response.
-8. **Multilingual Translation:** Bodhan's `indic-translate` converts the generated response into the user's preferred language.
-9. **Speech Synthesis:** Bodhan's `indic-speak` converts the translated response into natural speech, enabling voice-based interaction.
+## Files
 
-## Limitations
-
-- Response quality depends on the completeness and accuracy of the underlying Mahabharata knowledge graph.
-- Translation quality may vary across Indic languages.
-- LLM-generated interpretations and statistical conclusions should be verified against source material.
-- API availability, rate limits, and inference costs depend on the respective service providers.
-- Longer or more complex queries may require additional graph traversal and tool execution time.
-
----
+| File | Purpose |
+|---|---|
+| `app.py` | Streamlit UI |
+| `llm.py` | Retrieval + LLM tool calling that builds the charts |
+| `graph_rag.py` | Vectorless Graph RAG |
+| `keypool.py` | Rotates Groq API keys |
+| `Bodhan/client.py` | Bodhan API client (translate) |
+| `charts/` | Plotly chart functions the LLM can call |
+| `mahabharata_graph.json` | Sample knowledge graph |
