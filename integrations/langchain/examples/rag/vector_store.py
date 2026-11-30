@@ -419,6 +419,14 @@ def get_vector_store(
 
         eff_dir = str(eff_dir).strip()
         eff_col = str(eff_col).strip()
+        legacy_chroma_db = Path(eff_dir) / "chroma.sqlite3"
+        if legacy_chroma_db.exists():
+            raise ValueError(
+                f"Legacy ChromaDB database detected at '{legacy_chroma_db}'. "
+                "Qdrant Local cannot read or migrate ChromaDB SQLite files directly. "
+                "Please re-index your source documents into a new QDRANT_PERSIST_DIRECTORY "
+                "and remove the obsolete ChromaDB directory."
+            )
         os.makedirs(eff_dir, exist_ok=True)
 
         client = QdrantClient(path=eff_dir)

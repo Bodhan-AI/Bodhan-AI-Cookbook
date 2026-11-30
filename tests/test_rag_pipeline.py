@@ -1012,6 +1012,18 @@ def test_qdrant_invalid_and_removed_chroma_configuration(
     with pytest.raises(ValueError, match="CVE-2026-45829"):
         get_vector_store(provider="chroma", embeddings=fake_embeddings)
 
+    legacy_chroma_dir = tmp_path / "legacy_chroma"
+    legacy_chroma_dir.mkdir()
+    (legacy_chroma_dir / "chroma.sqlite3").touch()
+    with pytest.raises(ValueError, match="chroma\\.sqlite3"):
+        get_vector_store(
+            provider="qdrant",
+            embeddings=fake_embeddings,
+            persist_directory=str(legacy_chroma_dir),
+        )
+    assert not (legacy_chroma_dir / "collection").exists()
+    assert not (legacy_chroma_dir / ".lock").exists()
+
     with pytest.raises(ValueError, match="Unsupported VECTOR_STORE_PROVIDER"):
         get_vector_store(provider="pgvector")
 

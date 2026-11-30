@@ -354,9 +354,20 @@ The RAG pipeline supports two vector-store backends: **Qdrant Local** (`langchai
     # Windows PowerShell
     Remove-Item -Recurse -Force .qdrant
     ```
-- **ChromaDB Deprecation & Re-Indexing Requirement**:
-  - Prior ChromaDB (`chromadb` / `langchain-chroma`) support was removed due to upstream security advisories (CVE-2026-45829 and CVE-2026-45833).
-  - *Migration*: Existing `.chroma` SQLite collections **cannot** be opened or read directly by Qdrant. Users upgrading from prior revisions must re-index source documents into `.qdrant` (via `python examples/multilingual_rag.py` or a custom export/re-ingest script) and delete obsolete `.chroma/` folders.
+- **ChromaDB Deprecation, Breaking Configuration Changes & Re-Indexing Requirement**:
+  - Prior ChromaDB (`chromadb` / `langchain-chroma`) and PyMuPDF (`pymupdf`) support was removed due to upstream dependency security concerns (`CVE-2026-45829` and `CVE-2026-45833` in ChromaDB; PyMuPDF licensing/binary surface).
+  - *Legacy Store Guard*: Pointing `QDRANT_PERSIST_DIRECTORY` at an existing directory containing `chroma.sqlite3` raises an explicit `ValueError` rather than silently initializing an empty Qdrant store alongside legacy ChromaDB data.
+  - *Migration*: Existing `.chroma` SQLite collections **cannot** be opened or read directly by Qdrant. Re-index your source documents into a new `.qdrant` directory (via `python examples/multilingual_rag.py` or a custom export/re-ingest script) and remove obsolete `.chroma/` folders.
+  - *Note on Core vs. Local Embedding Dependencies*: `requirements.txt`, `requirements-pdf.txt`, and `requirements-rag-qdrant.txt` intentionally avoid Pillow (`pypdfium2` renders pages to PNG bytes via Python's stdlib `zlib`/`struct`). Optional local HuggingFace embedding inference in `requirements-rag-groq.txt` (`sentence-transformers`) may still pull in `pillow` transitively via `torchvision`/`sentence-transformers` depending on your environment.
+
+| Previous Setting / Symbol | Current Replacement / Behavior | Notes |
+| --- | --- | --- |
+| `VECTOR_STORE_PROVIDER=chroma` | `VECTOR_STORE_PROVIDER=qdrant` (default) or `inmemory` | `"chroma"` raises `ValueError` |
+| `CHROMA_PERSIST_DIRECTORY` | `QDRANT_PERSIST_DIRECTORY` (default `.qdrant`) | Guarded if `chroma.sqlite3` exists |
+| `CHROMA_COLLECTION_NAME` | `QDRANT_COLLECTION_NAME` (default `bodhan_rag_docs`) | Passed directly to Qdrant Local |
+| `normalize_metadata_for_chroma` | `normalize_metadata` | Preserves original chunk ID in `original_chunk_id` |
+| `requirements-rag-chroma.txt` | `requirements-rag-qdrant.txt` | Pinned `langchain-qdrant==1.1.0`, `qdrant-client==1.20.0` |
+| `pymupdf` (`requirements-pdf.txt`) | `pypdfium2==5.15.2` | Stdlib PNG encoding, explicit document/page close |
 - **Explicit Cosine Distance Metric & Collection Validation**:
   - Multilingual E5 Small embeddings are L2-normalized dense vectors, requiring Cosine distance (`Distance.COSINE`).
   - On initialization, `get_vector_store()` verifies existing collection distance metrics via `client.get_collection()`. Opening an existing collection created with an incompatible metric (e.g. `Euclid` or `Dot`) closes the client handle cleanly and raises an actionable `ValueError` directing callers to create a new `QDRANT_COLLECTION_NAME` or reset `{persist_directory}`.
@@ -567,7 +578,7 @@ The integration includes an automated test suite executed 100% offline using `ht
 
 ```bash
 # Run all LangChain integration tests offline
-pytest tests/test_bodhan_client.py tests/test_ocr_loader.py tests/test_translation.py tests/test_tools.py tests/test_integration.py tests/test_live_api_plan.py
+pytest tests/test_bodhan_client.py tests/test_ocr_loader.py tests/test_translation.py tests/test_tools.py tests/test_rag_pipeline.py tests/test_integration.py tests/test_live_api_plan.py
 ```
 
 ### Opt-In Live API Tests
