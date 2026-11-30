@@ -10,7 +10,7 @@ Logical Architecture:
     Multilingual Embeddings (HuggingFace intfloat/multilingual-e5-small, 512 tokens, 384 dims)
             |
             v
-    LangChain InMemoryVectorStore (Cosine similarity)
+    LangChain QdrantVectorStore / InMemoryVectorStore (Cosine similarity)
             |
             v
     LangChain Retriever (Top-K)
@@ -56,7 +56,7 @@ from examples.rag.embeddings import get_embedding_model  # noqa: E402
 from examples.rag.generation import RAGGenerationError, generate_grounded_answer, get_chat_model  # noqa: E402
 from examples.rag.ingestion import ingest_documents  # noqa: E402
 from examples.rag.retrieval import get_retriever, retrieve_passages  # noqa: E402
-from examples.rag.vector_store import get_vector_store, index_documents  # noqa: E402
+from examples.rag.vector_store import close_vector_store, get_vector_store, index_documents  # noqa: E402
 from langchain_core.language_models.chat_models import BaseChatModel  # noqa: E402
 from langchain_core.messages import AIMessage, BaseMessage  # noqa: E402
 from langchain_core.outputs import ChatGeneration, ChatResult  # noqa: E402
@@ -252,115 +252,118 @@ def run_rag_pipeline(
     )
 
     # 5. Vector Store & Indexing
-    backend_display = "ChromaDB" if cfg.vector_store_provider == "chroma" else "InMemoryVectorStore"
+    backend_display = "Qdrant Local" if cfg.vector_store_provider == "qdrant" else "InMemoryVectorStore"
     print(f"\n[Step 3] Splitting (token budget: {cfg.max_chunk_tokens}) and Indexing into {backend_display}...")
     vector_store = get_vector_store(config=cfg, embeddings=embeddings)
-    index_documents(
-        vector_store=vector_store,
-        documents=translated_documents,
-        max_chunk_tokens=cfg.max_chunk_tokens,
-        chunk_token_overlap=cfg.chunk_token_overlap,
-    )
-    print("  -> Vector indexing complete.")
-    retriever = get_retriever(vector_store, top_k=cfg.top_k)
+    try:
+        index_documents(
+            vector_store=vector_store,
+            documents=translated_documents,
+            max_chunk_tokens=cfg.max_chunk_tokens,
+            chunk_token_overlap=cfg.chunk_token_overlap,
+        )
+        print("  -> Vector indexing complete.")
+        retriever = get_retriever(vector_store, top_k=cfg.top_k)
 
-    # 6. Groq Model Initialization
-    print(f"\n[Step 4] Initializing companion LLM (Groq: {cfg.groq_model})...")
-    effective_chat_model = get_chat_model(cfg, mock_chat_model=chat_model)
-    translation_tool = BodhanTranslationTool(client=effective_trans_client)
+        # 6. Groq Model Initialization
+        print(f"\n[Step 4] Initializing companion LLM (Groq: {cfg.groq_model})...")
+        effective_chat_model = get_chat_model(cfg, mock_chat_model=chat_model)
+        translation_tool = BodhanTranslationTool(client=effective_trans_client)
 
-    # 7. Query Execution
-    test_suite = [
-        {
-            "query": "छात्रवृत्ति योजना के लिए पात्रता और चयन मानदंड क्या हैं?",
-            "lang": "hi",
-            "desc": "Hindi question regarding scholarship eligibility criteria.",
-        },
-        {
-            "query": "விவசாயிகள் பயிர் காப்பீட்டு திட்டத்தில் மானியம் மற்றும் சலுகைகள் என்ன?",
-            "lang": "ta",
-            "desc": "Tamil question regarding crop insurance subsidies and benefits.",
-        },
-        {
-            "query": "গ্রামীণ স্বাস্থ্য ক্লিনিকের সময়সূচী এবং পরিষেবাগুলি কি কি?",
-            "lang": "bn",
-            "desc": "Bengali question regarding rural health clinic hours and services.",
-        },
-        {
-            "query": "What are the scholarship application deadlines and income caps?",
-            "lang": "en",
-            "desc": "English direct query regarding scholarship deadlines.",
-        },
-        {
-            "query": "What is the capital expenditure budget for bullet train expansion in 2028?",
-            "lang": "en",
-            "desc": "Irrelevant / unanswerable query to test hallucination prevention.",
-        },
-    ]
+        # 7. Query Execution
+        test_suite = [
+            {
+                "query": "छात्रवृत्ति योजना के लिए पात्रता और चयन मानदंड क्या हैं?",
+                "lang": "hi",
+                "desc": "Hindi question regarding scholarship eligibility criteria.",
+            },
+            {
+                "query": "விவசாயிகள் பயிர் காப்பீட்டு திட்டத்தில் மானியம் மற்றும் சலுகைகள் என்ன?",
+                "lang": "ta",
+                "desc": "Tamil question regarding crop insurance subsidies and benefits.",
+            },
+            {
+                "query": "গ্রামীণ স্বাস্থ্য ক্লিনিকের সময়সূচী এবং পরিষেবাগুলি কি কি?",
+                "lang": "bn",
+                "desc": "Bengali question regarding rural health clinic hours and services.",
+            },
+            {
+                "query": "What are the scholarship application deadlines and income caps?",
+                "lang": "en",
+                "desc": "English direct query regarding scholarship deadlines.",
+            },
+            {
+                "query": "What is the capital expenditure budget for bullet train expansion in 2028?",
+                "lang": "en",
+                "desc": "Irrelevant / unanswerable query to test hallucination prevention.",
+            },
+        ]
 
-    if custom_query:
-        queries_to_run = [{
-            "query": custom_query,
-            "lang": custom_query_lang or cfg.query_language,
-            "desc": "User-supplied query via CLI.",
-        }]
-    else:
-        queries_to_run = test_suite
-
-    print(f"\n[Step 5] Executing End-to-End Multilingual Question Answering ({len(queries_to_run)} queries)...")
-    results: list[dict[str, Any]] = []
-
-    for idx, item in enumerate(queries_to_run, start=1):
-        q = item["query"]
-        qlang = item["lang"]
-        desc = item["desc"]
-
-        print("\n" + "-" * 75)
-        print(f"  Query {idx} [{qlang.upper()}]: \"{q}\"")
-        print(f"  Context: {desc}")
-
-        try:
-            res = answer_multilingual_query(
-                query=q,
-                query_lang=qlang,
-                retriever=retriever,
-                chat_model=effective_chat_model,
-                translation_tool=translation_tool,
-                translate_answer_back=cfg.translate_answer_back,
-                target_answer_lang=custom_answer_lang or cfg.answer_language,
-                translate_query=cfg.translate_query,
-            )
-            results.append(res)
-        except RAGGenerationError as exc:
-            print(f"\n  [ERROR] Answer generation failed for query {idx}: {exc.message}")
-            results.append({
-                "original_query": q,
-                "query_language": qlang,
-                "english_query": q,
-                "retrieved_count": 0,
-                "raw_answer": f"Generation failed: {exc.message}",
-                "citations": [],
-                "invalid_citations": [],
-                "localized_answer": None,
-                "citation_map": {},
-                "error": exc,
-            })
-            continue
-
-        if res["english_query"] != q:
-            print(f"  -> Translated Query [EN]: \"{res['english_query']}\"")
-        print(f"  -> Retrieved Supporting Chunks: {res['retrieved_count']}")
-        print(f"\n  Generated Answer:\n  {res['raw_answer']}")
-
-        if res["citations"]:
-            print("\n  [Application-Validated Sources]:")
-            for cit in res["citations"]:
-                print(f"   * [Citation: {cit}]")
+        if custom_query:
+            queries_to_run = [{
+                "query": custom_query,
+                "lang": custom_query_lang or cfg.query_language,
+                "desc": "User-supplied query via CLI.",
+            }]
         else:
-            print("\n  [Application-Validated Sources]: None cited or ungrounded.")
+            queries_to_run = test_suite
 
-        if res["localized_answer"]:
-            print(f"\n  [Localized Answer ({qlang.upper()})]:\n  {res['localized_answer']}")
+        print(f"\n[Step 5] Executing End-to-End Multilingual Question Answering ({len(queries_to_run)} queries)...")
+        results: list[dict[str, Any]] = []
+
+        for idx, item in enumerate(queries_to_run, start=1):
+            q = item["query"]
+            qlang = item["lang"]
+            desc = item["desc"]
+
+            print("\n" + "-" * 75)
+            print(f"  Query {idx} [{qlang.upper()}]: \"{q}\"")
+            print(f"  Context: {desc}")
+
+            try:
+                res = answer_multilingual_query(
+                    query=q,
+                    query_lang=qlang,
+                    retriever=retriever,
+                    chat_model=effective_chat_model,
+                    translation_tool=translation_tool,
+                    translate_answer_back=cfg.translate_answer_back,
+                    target_answer_lang=custom_answer_lang or cfg.answer_language,
+                    translate_query=cfg.translate_query,
+                )
+                results.append(res)
+            except RAGGenerationError as exc:
+                print(f"\n  [ERROR] Answer generation failed for query {idx}: {exc.message}")
+                results.append({
+                    "original_query": q,
+                    "query_language": qlang,
+                    "english_query": q,
+                    "retrieved_count": 0,
+                    "raw_answer": f"Generation failed: {exc.message}",
+                    "citations": [],
+                    "invalid_citations": [],
+                    "localized_answer": None,
+                    "citation_map": {},
+                    "error": exc,
+                })
+                continue
+
+            if res["english_query"] != q:
+                print(f"  -> Translated Query [EN]: \"{res['english_query']}\"")
+            print(f"  -> Retrieved Supporting Chunks: {res['retrieved_count']}")
+            print(f"\n  Generated Answer:\n  {res['raw_answer']}")
+
+            if res["citations"]:
+                print("\n  [Application-Validated Sources]:")
+                for cit in res["citations"]:
+                    print(f"   * [Citation: {cit}]")
+            else:
+                print("\n  [Application-Validated Sources]: None cited or ungrounded.")
+
+            if res["localized_answer"]:
+                print(f"\n  [Localized Answer ({qlang.upper()})]:\n  {res['localized_answer']}")
+    finally:
+        close_vector_store(vector_store)
 
     print("\n" + "=" * 80)
     print("  MULTILINGUAL RAG PIPELINE DEMONSTRATION COMPLETE")

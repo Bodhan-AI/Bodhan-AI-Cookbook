@@ -8,7 +8,9 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
 import sys
+import uuid
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -62,14 +64,16 @@ from examples.rag.ingestion import ingest_documents  # noqa: E402
 from examples.rag.retrieval import get_retriever, retrieve_passages  # noqa: E402
 from examples.rag.vector_store import (  # noqa: E402
     StaleChunkCleanupError,
+    close_vector_store,
     count_prefixed_tokens,
     create_vector_store,
     delete_source_documents,
     generate_chunk_id,
+    generate_qdrant_point_id,
     get_source_identity,
     get_vector_store,
     index_documents,
-    normalize_metadata_for_chroma,
+    normalize_metadata,
     split_documents_tokenizer_aware,
 )
 
@@ -226,6 +230,22 @@ def test_rag_config_missing_keys_validation(monkeypatch: pytest.MonkeyPatch) -> 
 # 2. INGESTION TESTS
 # ==============================================================================
 
+def _mock_pdfium_document() -> MagicMock:
+    """Create a MagicMock mimicking a 1-page pypdfium2.PdfDocument with a valid RGB bitmap."""
+    mock_doc = MagicMock()
+    mock_doc.__len__.return_value = 1
+    mock_page = MagicMock()
+    mock_bitmap = MagicMock()
+    mock_bitmap.width = 2
+    mock_bitmap.height = 2
+    mock_bitmap.stride = 6
+    mock_bitmap.mode = "RGB"
+    mock_bitmap.buffer = b"\xff" * 12
+    mock_page.render.return_value = mock_bitmap
+    mock_doc.__getitem__.return_value = mock_page
+    return mock_doc
+
+
 def test_ingestion_success_and_metadata_preservation(
     mock_ocr_client: BodhanClient,
     mock_trans_client: BodhanClient,
@@ -234,15 +254,8 @@ def test_ingestion_success_and_metadata_preservation(
     pdf_path = tmp_path / "mock_notice.pdf"
     pdf_path.write_bytes(b"%PDF-1.4 mock content")
 
-    with patch("pymupdf.open") as mock_open:
-        mock_doc = MagicMock()
-        mock_doc.__len__.return_value = 1
-        mock_page = MagicMock()
-        mock_pix = MagicMock()
-        mock_pix.tobytes.return_value = b"\x89PNG\r\n\x1a\nfakeimagebytes"
-        mock_page.get_pixmap.return_value = mock_pix
-        mock_doc.__getitem__.return_value = mock_page
-        mock_open.return_value = mock_doc
+    with patch("pypdfium2.PdfDocument") as mock_pdf_cls:
+        mock_pdf_cls.return_value = _mock_pdfium_document()
 
         docs = ingest_documents(
             sample_dir=tmp_path,
@@ -599,86 +612,103 @@ def test_get_embedding_model_provider_selection() -> None:
         get_embedding_model("unsupported_vector_provider")
 
 
-def test_chroma_initialization_and_collection_creation(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify Chroma vector store initializes cleanly and creates the named collection."""
-    db_dir = tmp_path / "chroma_init"
+def _qdrant_count(vs: Any) -> int:
+    """Return the exact stored point count in a QdrantVectorStore."""
+    return int(vs.client.count(collection_name=vs.collection_name).count)
+
+
+def test_qdrant_initialization_and_collection_creation(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify Qdrant vector store initializes cleanly using a single shared QdrantClient."""
+    db_dir = tmp_path / "qdrant_init"
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
         collection_name="test_bodhan_col",
     )
-    assert hasattr(vs, "_collection")
-    assert vs._collection.name == "test_bodhan_col"
-    assert db_dir.exists()
+    try:
+        assert hasattr(vs, "client")
+        assert vs.collection_name == "test_bodhan_col"
+        assert vs.client.collection_exists("test_bodhan_col")
+        assert db_dir.exists()
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_cosine_distance_configuration(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify Chroma collection explicitly configures cosine distance (hnsw:space: cosine)."""
-    db_dir = tmp_path / "chroma_cosine"
+def test_qdrant_cosine_distance_configuration(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify Qdrant collection explicitly configures Cosine distance."""
+    from qdrant_client.http.models import Distance
+
+    db_dir = tmp_path / "qdrant_cosine"
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
         collection_name="test_cosine_col",
     )
-    metadata = vs._collection.metadata
-    assert metadata is not None
-    assert metadata.get("hnsw:space") == "cosine"
+    try:
+        info = vs.client.get_collection("test_cosine_col")
+        assert info.config.params.vectors.distance == Distance.COSINE
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_e5_adapter_integration_and_dimensions(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify Chroma correctly receives E5EmbeddingsAdapter without losing asymmetric prefixes."""
-    db_dir = tmp_path / "chroma_e5"
+def test_qdrant_e5_adapter_integration_and_dimensions(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify Qdrant correctly receives E5EmbeddingsAdapter without losing asymmetric prefixes."""
+    db_dir = tmp_path / "qdrant_e5"
     adapter = E5EmbeddingsAdapter(base_embeddings=fake_embeddings)
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=adapter,
         persist_directory=str(db_dir),
         collection_name="test_e5_col",
     )
-    doc = Document(page_content="Valid scholarship document", metadata={"source": "doc1.pdf", "page_number": 1})
-    index_documents(vs, [doc])
+    try:
+        doc = Document(page_content="Valid scholarship document", metadata={"source": "doc1.pdf", "page_number": 1})
+        index_documents(vs, [doc])
 
-    # In E5EmbeddingsAdapter, passages get "passage: " prefix and queries get "query: " prefix
-    # Verify retrieval works using 384-dimensional embeddings
-    results = vs.similarity_search("scholarship", k=1)
-    assert len(results) == 1
-    assert "scholarship" in results[0].page_content.lower()
+        results = vs.similarity_search("scholarship", k=1)
+        assert len(results) == 1
+        assert "scholarship" in results[0].page_content.lower()
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_document_insertion_and_similarity_retrieval(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify Chroma indexes multiple documents and retrieves the relevant match via cosine similarity."""
-    db_dir = tmp_path / "chroma_retrieval"
+def test_qdrant_document_insertion_and_similarity_retrieval(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify Qdrant indexes multiple documents and retrieves the relevant match via cosine similarity."""
+    db_dir = tmp_path / "qdrant_retrieval"
     adapter = E5EmbeddingsAdapter(base_embeddings=fake_embeddings)
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=adapter,
         persist_directory=str(db_dir),
         collection_name="test_retrieval_col",
     )
-    docs = [
-        Document(
-            page_content="Students scoring 55% marks with family income under 150000 are eligible for financial aid.",
-            metadata={"source": "aid.pdf", "page": 0, "page_number": 1},
-        ),
-        Document(
-            page_content="Farmers receive 80% subsidy on micro-irrigation installations.",
-            metadata={"source": "irrigation.pdf", "page": 0, "page_number": 1},
-        ),
-    ]
-    index_documents(vs, docs, max_chunk_tokens=200, chunk_token_overlap=20)
-    retriever = get_retriever(vs, top_k=1)
-    results = retrieve_passages(retriever, "financial aid eligibility")
+    try:
+        docs = [
+            Document(
+                page_content="Students scoring 55% marks with family income under 150000 are eligible for financial aid.",
+                metadata={"source": "aid.pdf", "page": 0, "page_number": 1},
+            ),
+            Document(
+                page_content="Farmers receive 80% subsidy on micro-irrigation installations.",
+                metadata={"source": "irrigation.pdf", "page": 0, "page_number": 1},
+            ),
+        ]
+        index_documents(vs, docs, max_chunk_tokens=200, chunk_token_overlap=20)
+        retriever = get_retriever(vs, top_k=1)
+        results = retrieve_passages(retriever, "financial aid eligibility")
 
-    assert len(results) == 1
-    assert "aid" in results[0].page_content.lower()
-    assert results[0].metadata["source"] == "aid.pdf"
+        assert len(results) == 1
+        assert "aid" in results[0].page_content.lower()
+        assert results[0].metadata["source"] == "aid.pdf"
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_metadata_normalization_and_roundtrip(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify complex/nested metadata is normalized for Chroma and survives round-trip retrieval."""
-    db_dir = tmp_path / "chroma_meta"
+def test_qdrant_metadata_normalization_and_roundtrip(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify complex/nested metadata is normalized and survives Qdrant round-trip retrieval."""
+    db_dir = tmp_path / "qdrant_meta"
     raw_meta = {
         "source": "complex_doc.pdf",
         "page": 0,
@@ -690,7 +720,7 @@ def test_chroma_metadata_normalization_and_roundtrip(tmp_path: Path, fake_embedd
         "tag_list": ["tag1", "tag2"],
         "null_val": None,
     }
-    normalized = normalize_metadata_for_chroma(raw_meta)
+    normalized = normalize_metadata(raw_meta)
     assert normalized["source"] == "complex_doc.pdf"
     assert normalized["page"] == 0
     assert normalized["page_number"] == 1
@@ -702,55 +732,63 @@ def test_chroma_metadata_normalization_and_roundtrip(tmp_path: Path, fake_embedd
     assert "null_val" not in normalized
 
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
     )
-    doc = Document(page_content="Test metadata normalization", metadata=raw_meta)
-    index_documents(vs, [doc])
+    try:
+        doc = Document(page_content="Test metadata normalization", metadata=raw_meta)
+        index_documents(vs, [doc])
 
-    retrieved = vs.similarity_search("normalization", k=1)
-    assert len(retrieved) == 1
-    meta = retrieved[0].metadata
-    assert meta["source"] == "complex_doc.pdf"
-    assert meta["page_number"] == 1
-    assert meta["nested_dict"] == '{"field": "value"}'
+        retrieved = vs.similarity_search("normalization", k=1)
+        assert len(retrieved) == 1
+        meta = retrieved[0].metadata
+        assert meta["source"] == "complex_doc.pdf"
+        assert meta["page_number"] == 1
+        assert meta["nested_dict"] == '{"field": "value"}'
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_citation_preservation(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify retrieved Chroma documents feed seamlessly into format_context_with_citations."""
-    db_dir = tmp_path / "chroma_citations"
+def test_qdrant_citation_preservation(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify retrieved Qdrant documents feed seamlessly into format_context_with_citations."""
+    db_dir = tmp_path / "qdrant_citations"
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
     )
-    doc = Document(
-        page_content="Scholarship assistance of 12000 rupees per year is granted.",
-        metadata={"source": "scholarship_notice.pdf", "page": 0, "page_number": 1, "chunk_id": 1},
-    )
-    index_documents(vs, [doc])
+    try:
+        doc = Document(
+            page_content="Scholarship assistance of 12000 rupees per year is granted.",
+            metadata={"source": "scholarship_notice.pdf", "page": 0, "page_number": 1, "chunk_id": 1},
+        )
+        index_documents(vs, [doc])
 
-    results = vs.similarity_search("scholarship assistance", k=1)
-    context, citation_map = format_context_with_citations(results)
+        results = vs.similarity_search("scholarship assistance", k=1)
+        context, citation_map = format_context_with_citations(results)
 
-    assert "[S1]" not in context
-    assert 'source="scholarship_notice.pdf"' in context
-    assert 'page="1"' in context
-    assert "S1" in citation_map
-    assert citation_map["S1"].source_file == "scholarship_notice.pdf"
-    assert citation_map["S1"].page_number == 1
-    assert citation_map["S1"].format_label() == "scholarship_notice.pdf — Page 1"
+        assert "[S1]" not in context
+        assert 'source="scholarship_notice.pdf"' in context
+        assert 'page="1"' in context
+        assert "S1" in citation_map
+        assert citation_map["S1"].source_file == "scholarship_notice.pdf"
+        assert citation_map["S1"].page_number == 1
+        assert citation_map["S1"].format_label() == "scholarship_notice.pdf — Page 1"
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_persistence_across_reopen(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify documents and metadata persist across vector store restarts using local directory."""
-    db_dir = tmp_path / "chroma_persist"
+def test_qdrant_persistence_across_reopen(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify documents and metadata persist across Qdrant restarts and release OS file locks."""
+    from qdrant_client.http.models import Distance
+
+    db_dir = tmp_path / "qdrant_persist"
     col_name = "persist_test_col"
 
-    # Step 1: Create and populate
+    # Step 1: Create, populate, and explicitly close client
     vs1 = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
         collection_name=col_name,
@@ -760,25 +798,103 @@ def test_chroma_persistence_across_reopen(tmp_path: Path, fake_embeddings: Deter
         metadata={"source": "persistent.pdf", "page_number": 2},
     )
     index_documents(vs1, [doc])
-    del vs1
+    close_vector_store(vs1)
 
     # Step 2: Reopen store from same directory
     vs2 = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
         collection_name=col_name,
     )
-    assert vs2._collection.count() == 1
-    res = vs2.similarity_search("survives", k=1)
-    assert len(res) == 1
-    assert res[0].page_content == "Persistent content that survives restart."
-    assert res[0].metadata["source"] == "persistent.pdf"
-    assert res[0].metadata["page_number"] == 2
-    assert vs2._collection.metadata.get("hnsw:space") == "cosine"
+    try:
+        assert _qdrant_count(vs2) == 1
+        res = vs2.similarity_search("survives", k=1)
+        assert len(res) == 1
+        assert res[0].page_content == "Persistent content that survives restart."
+        assert res[0].metadata["source"] == "persistent.pdf"
+        assert res[0].metadata["page_number"] == 2
+        info = vs2.client.get_collection(col_name)
+        assert info.config.params.vectors.distance == Distance.COSINE
+    finally:
+        close_vector_store(vs2)
 
 
-def test_chroma_deterministic_document_ids() -> None:
+def test_qdrant_repeated_initialization_and_windows_file_lock(
+    tmp_path: Path,
+    fake_embeddings: DeterministicFakeEmbeddings,
+) -> None:
+    """Verify repeated init/close cycles release Windows directory locks so cleanup succeeds cleanly."""
+    db_dir = tmp_path / "qdrant_windows_lock"
+    col_name = "lock_test_col"
+
+    for run_idx in range(3):
+        vs = get_vector_store(
+            provider="qdrant",
+            embeddings=fake_embeddings,
+            persist_directory=str(db_dir),
+            collection_name=col_name,
+        )
+        index_documents(
+            vs,
+            [Document(page_content=f"Cycle {run_idx} content", metadata={"source": "lock.pdf", "page_number": 1})],
+        )
+        assert _qdrant_count(vs) == 1
+        close_vector_store(vs)
+
+    # Safe no-op edge cases
+    close_vector_store(None)
+    close_vector_store(get_vector_store(provider="inmemory", embeddings=fake_embeddings))
+
+    # Deleting directory on Windows must succeed with zero PermissionError
+    shutil.rmtree(db_dir)
+    assert not db_dir.exists()
+
+
+def test_qdrant_uuidv5_mapping_and_original_chunk_id_payload(
+    tmp_path: Path,
+    fake_embeddings: DeterministicFakeEmbeddings,
+) -> None:
+    """Verify string chunk IDs map deterministically to UUIDv5 point IDs while original chunk IDs stay in payload."""
+    chunk_id_str = generate_chunk_id("notices/scholarship.pdf", 1, 1, "Sample content")
+    pid1 = generate_qdrant_point_id(chunk_id_str)
+    pid2 = generate_qdrant_point_id(chunk_id_str)
+    assert pid1 == pid2
+    parsed = uuid.UUID(pid1)
+    assert parsed.version == 5
+
+    other_pid = generate_qdrant_point_id(generate_chunk_id("notices/scholarship.pdf", 1, 2, "Sample content"))
+    assert other_pid != pid1
+
+    with pytest.raises(ValueError, match="Cannot derive Qdrant point UUID"):
+        generate_qdrant_point_id("")
+
+    db_dir = tmp_path / "qdrant_uuidv5"
+    vs = get_vector_store(
+        provider="qdrant",
+        embeddings=fake_embeddings,
+        persist_directory=str(db_dir),
+    )
+    try:
+        doc = Document(
+            page_content="Merit scholarship rules and eligibility",
+            metadata={"source": "notices/scholarship.pdf", "page_number": 1},
+        )
+        indexed = index_documents(vs, [doc])
+        expected_cid = indexed[0].metadata["original_chunk_id"]
+        expected_uuid = generate_qdrant_point_id(expected_cid)
+
+        points, _ = vs.client.scroll(collection_name=vs.collection_name, limit=10, with_payload=True)
+        assert len(points) == 1
+        assert str(points[0].id) == expected_uuid
+        payload_meta = points[0].payload["metadata"]
+        assert payload_meta["original_chunk_id"] == expected_cid
+        assert payload_meta["chunk_id"] == 1
+    finally:
+        close_vector_store(vs)
+
+
+def test_qdrant_deterministic_document_ids() -> None:
     """Verify chunk ID generation is stable, deterministic, and rejects missing source without fallback."""
     id1 = generate_chunk_id("notices/scholarship.pdf", 1, 1, "Sample text")
     id2 = generate_chunk_id("notices/scholarship.pdf", 1, 1, "Sample text")
@@ -786,126 +902,134 @@ def test_chroma_deterministic_document_ids() -> None:
     assert id1.startswith("scholarship.pdf_")
     assert ":p1:c1:" in id1
 
-    # Different content -> different hash
     id3 = generate_chunk_id("notices/scholarship.pdf", 1, 1, "Different text")
     assert id1 != id3
 
-    # Missing source and source_id raises ValueError
     with pytest.raises(ValueError, match="Cannot generate chunk ID without a valid document identifier"):
         generate_chunk_id(None, None, 1, "Sample text")
 
 
-def test_chroma_duplicate_ingestion_prevention(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify ingesting the exact same documents twice does not create duplicate chunks."""
-    db_dir = tmp_path / "chroma_dedup"
+def test_qdrant_duplicate_ingestion_prevention(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify ingesting the exact same documents twice does not create duplicate chunks in Qdrant."""
+    db_dir = tmp_path / "qdrant_dedup"
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
     )
-    docs = [
-        Document(page_content="Chunk 1 content", metadata={"source": "doc1.pdf", "page_number": 1}),
-        Document(page_content="Chunk 2 content", metadata={"source": "doc1.pdf", "page_number": 1}),
-    ]
+    try:
+        docs = [
+            Document(page_content="Chunk 1 content", metadata={"source": "doc1.pdf", "page_number": 1}),
+            Document(page_content="Chunk 2 content", metadata={"source": "doc1.pdf", "page_number": 1}),
+        ]
 
-    # Ingest first time
-    index_documents(vs, docs)
-    count1 = vs._collection.count()
-    assert count1 == 2
+        index_documents(vs, docs)
+        assert _qdrant_count(vs) == 2
 
-    # Ingest identical documents second time
-    index_documents(vs, docs)
-    count2 = vs._collection.count()
-    assert count2 == 2
+        index_documents(vs, docs)
+        assert _qdrant_count(vs) == 2
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_stale_chunk_handling_on_document_update(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+def test_qdrant_stale_chunk_handling_on_document_update(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
     """Verify updating a document with fewer chunks removes stale chunks from previous version."""
-    db_dir = tmp_path / "chroma_update"
+    db_dir = tmp_path / "qdrant_update"
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
     )
+    try:
+        v1_docs = [
+            Document(page_content=f"Paragraph {i} content text", metadata={"source": "docA.pdf", "page_number": 1})
+            for i in range(1, 4)
+        ]
+        index_documents(vs, v1_docs)
+        assert _qdrant_count(vs) == 3
 
-    # Initial version: 3 chunks
-    v1_docs = [
-        Document(page_content=f"Paragraph {i} content text", metadata={"source": "docA.pdf", "page_number": 1})
-        for i in range(1, 4)
-    ]
-    index_documents(vs, v1_docs)
-    assert vs._collection.count() == 3
+        v2_docs = [
+            Document(page_content="Updated unified paragraph content text", metadata={"source": "docA.pdf", "page_number": 1})
+        ]
+        index_documents(vs, v2_docs)
+        assert _qdrant_count(vs) == 1
 
-    # Updated version of docA with only 1 chunk
-    v2_docs = [
-        Document(page_content="Updated unified paragraph content text", metadata={"source": "docA.pdf", "page_number": 1})
-    ]
-    index_documents(vs, v2_docs)
-    assert vs._collection.count() == 1
-
-    res = vs.similarity_search("unified paragraph", k=5)
-    assert len(res) == 1
-    assert "Updated unified" in res[0].page_content
+        res = vs.similarity_search("unified paragraph", k=5)
+        assert len(res) == 1
+        assert "Updated unified" in res[0].page_content
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_empty_collection_behaviour(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify empty collection returns empty list without crashing and rejects indexing empty lists."""
-    db_dir = tmp_path / "chroma_empty"
+def test_qdrant_empty_collection_behaviour(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify empty Qdrant collection returns empty list without crashing and rejects indexing empty lists."""
+    db_dir = tmp_path / "qdrant_empty"
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
     )
-    assert vs.similarity_search("query on empty store", k=4) == []
+    try:
+        assert vs.similarity_search("query on empty store", k=4) == []
 
-    with pytest.raises(ValueError, match="Cannot index empty document list"):
-        index_documents(vs, [])
-
-
-def test_chroma_missing_dependency_raises(tmp_path: Path) -> None:
-    """Verify clear, actionable ImportError is raised when langchain_chroma is missing."""
-    with patch.dict(sys.modules, {"langchain_chroma": None}):
-        with pytest.raises(ImportError, match="pip install -r requirements-rag-chroma.txt"):
-            get_vector_store(provider="chroma", persist_directory=str(tmp_path / "err"))
+        with pytest.raises(ValueError, match="Cannot index empty document list"):
+            index_documents(vs, [])
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_invalid_configuration(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify ValueError is raised on empty collection name, empty persist directory, or unknown provider."""
-    with pytest.raises(ValueError, match="CHROMA_COLLECTION_NAME cannot be empty"):
+def test_qdrant_missing_dependency_raises(tmp_path: Path) -> None:
+    """Verify clear, actionable ImportError is raised when langchain_qdrant is missing."""
+    with patch.dict(sys.modules, {"langchain_qdrant": None}):
+        with pytest.raises(ImportError, match="pip install -r requirements-rag-qdrant.txt"):
+            get_vector_store(provider="qdrant", persist_directory=str(tmp_path / "err"))
+
+
+def test_qdrant_invalid_and_removed_chroma_configuration(
+    tmp_path: Path,
+    fake_embeddings: DeterministicFakeEmbeddings,
+) -> None:
+    """Verify ValueError is raised on empty Qdrant settings, unknown providers, or removed ChromaDB."""
+    with pytest.raises(ValueError, match="QDRANT_COLLECTION_NAME cannot be empty"):
         get_vector_store(
-            provider="chroma",
+            provider="qdrant",
             embeddings=fake_embeddings,
             collection_name="",
             persist_directory=str(tmp_path / "bad"),
         )
 
-    with pytest.raises(ValueError, match="CHROMA_PERSIST_DIRECTORY cannot be empty"):
+    with pytest.raises(ValueError, match="QDRANT_PERSIST_DIRECTORY cannot be empty"):
         get_vector_store(
-            provider="chroma",
+            provider="qdrant",
             embeddings=fake_embeddings,
             collection_name="col",
             persist_directory="  ",
         )
 
+    with pytest.raises(ValueError, match="CVE-2026-45829"):
+        RAGConfig(vector_store_provider="chroma")
+
+    with pytest.raises(ValueError, match="CVE-2026-45829"):
+        get_vector_store(provider="chroma", embeddings=fake_embeddings)
+
     with pytest.raises(ValueError, match="Unsupported VECTOR_STORE_PROVIDER"):
         get_vector_store(provider="pgvector")
 
 
-def test_chroma_missing_embeddings_raises(tmp_path: Path) -> None:
-    """Verify Chroma rejects embeddings=None with an actionable ValueError."""
+def test_qdrant_missing_embeddings_raises(tmp_path: Path) -> None:
+    """Verify Qdrant rejects embeddings=None with an actionable ValueError."""
     with pytest.raises(ValueError, match="An explicit LangChain Embeddings instance"):
         get_vector_store(
-            provider="chroma",
+            provider="qdrant",
             embeddings=None,
             persist_directory=str(tmp_path / "no_emb"),
         )
 
-    # In contrast, InMemory accepts embeddings=None (or mock)
     inmem_store = get_vector_store(provider="inmemory", embeddings=None)
     assert inmem_store is not None
 
 
-def test_chroma_e5_adapter_used_for_doc_and_query_embedding(tmp_path: Path) -> None:
+def test_qdrant_e5_adapter_used_for_doc_and_query_embedding(tmp_path: Path) -> None:
     """Verify supplied E5 adapter is used for both document and query embedding operations."""
     call_log: list[str] = []
 
@@ -924,23 +1048,26 @@ def test_chroma_e5_adapter_used_for_doc_and_query_embedding(tmp_path: Path) -> N
     base_emb = MockBaseEmbeddings()
     adapter = E5EmbeddingsAdapter(base_embeddings=base_emb)
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=adapter,
         persist_directory=str(tmp_path / "e5_calls"),
     )
-    docs = [Document(page_content="Scholarship eligibility notice text", metadata={"source": "notice.pdf", "page_number": 1})]
-    index_documents(vs, docs)
-    assert "embed_documents" in call_log
+    try:
+        docs = [Document(page_content="Scholarship eligibility notice text", metadata={"source": "notice.pdf", "page_number": 1})]
+        index_documents(vs, docs)
+        assert "embed_documents" in call_log
 
-    vs.similarity_search("scholarship", k=1)
-    assert "embed_query" in call_log
+        vs.similarity_search("scholarship", k=1)
+        assert "embed_query" in call_log
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_embedding_failure_preserves_old_content(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+def test_qdrant_embedding_failure_preserves_old_content(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
     """Verify that if embedding generation fails during update, previous documents are completely preserved."""
-    db_dir = tmp_path / "chroma_emb_fail"
+    db_dir = tmp_path / "qdrant_emb_fail"
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
     )
@@ -948,142 +1075,157 @@ def test_chroma_embedding_failure_preserves_old_content(tmp_path: Path, fake_emb
         Document(page_content="Original valid document content", metadata={"source": "doc_stable.pdf", "page_number": 1}),
     ]
     index_documents(vs, v1_docs)
-    assert vs._collection.count() == 1
+    assert _qdrant_count(vs) == 1
+    close_vector_store(vs)
 
     class FailingEmbeddings(DeterministicFakeEmbeddings):
         def embed_documents(self, texts: list[str]) -> list[list[float]]:
             raise RuntimeError("Simulated network outage during embedding generation")
 
     failing_vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=FailingEmbeddings(vocab_size=384),
         persist_directory=str(db_dir),
     )
-    v2_docs = [
-        Document(page_content="Replacement content that fails to embed", metadata={"source": "doc_stable.pdf", "page_number": 1}),
-    ]
-
-    with pytest.raises(RuntimeError, match="Simulated network outage during embedding generation"):
-        index_documents(failing_vs, v2_docs)
+    try:
+        v2_docs = [
+            Document(page_content="Replacement content that fails to embed", metadata={"source": "doc_stable.pdf", "page_number": 1}),
+        ]
+        with pytest.raises(RuntimeError, match="Simulated network outage during embedding generation"):
+            index_documents(failing_vs, v2_docs)
+    finally:
+        close_vector_store(failing_vs)
 
     reopened_vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
     )
-    assert reopened_vs._collection.count() == 1
-    res = reopened_vs.similarity_search("Original valid document", k=2)
-    assert len(res) == 1
-    assert "Original valid document content" in res[0].page_content
+    try:
+        assert _qdrant_count(reopened_vs) == 1
+        res = reopened_vs.similarity_search("Original valid document", k=2)
+        assert len(res) == 1
+        assert "Original valid document content" in res[0].page_content
+    finally:
+        close_vector_store(reopened_vs)
 
 
-def test_chroma_upsert_failure_preserves_old_content(
+def test_qdrant_upsert_failure_preserves_old_content(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify that if add_documents fails, old documents remain preserved and are not deleted."""
-    db_dir = tmp_path / "chroma_upsert_fail"
+    db_dir = tmp_path / "qdrant_upsert_fail"
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
     )
-    v1_docs = [
-        Document(page_content="Stable original chunk 1", metadata={"source": "doc_upsert.pdf", "page_number": 1}),
-        Document(page_content="Stable original chunk 2", metadata={"source": "doc_upsert.pdf", "page_number": 1}),
-    ]
-    index_documents(vs, v1_docs)
-    assert vs._collection.count() == 2
+    try:
+        v1_docs = [
+            Document(page_content="Stable original chunk 1", metadata={"source": "doc_upsert.pdf", "page_number": 1}),
+            Document(page_content="Stable original chunk 2", metadata={"source": "doc_upsert.pdf", "page_number": 1}),
+        ]
+        index_documents(vs, v1_docs)
+        assert _qdrant_count(vs) == 2
 
-    def mock_failing_add(*args: Any, **kwargs: Any) -> list[str]:
-        raise RuntimeError("Simulated Chroma database disk write failure during upsert")
+        def mock_failing_add(*args: Any, **kwargs: Any) -> list[str]:
+            raise RuntimeError("Simulated Qdrant database disk write failure during upsert")
 
-    monkeypatch.setattr(vs, "add_documents", mock_failing_add)
+        monkeypatch.setattr(vs, "add_documents", mock_failing_add)
 
-    v2_docs = [
-        Document(page_content="New chunk replacing old ones", metadata={"source": "doc_upsert.pdf", "page_number": 1}),
-    ]
-    with pytest.raises(RuntimeError, match="Simulated Chroma database disk write failure"):
-        index_documents(vs, v2_docs)
+        v2_docs = [
+            Document(page_content="New chunk replacing old ones", metadata={"source": "doc_upsert.pdf", "page_number": 1}),
+        ]
+        with pytest.raises(RuntimeError, match="Simulated Qdrant database disk write failure"):
+            index_documents(vs, v2_docs)
 
-    monkeypatch.undo()
-    assert vs._collection.count() == 2
-    res = vs.similarity_search("Stable original", k=5)
-    assert len(res) == 2
+        monkeypatch.undo()
+        assert _qdrant_count(vs) == 2
+        res = vs.similarity_search("Stable original", k=5)
+        assert len(res) == 2
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_stale_cleanup_failure_surfaces_diagnostic(
+def test_qdrant_stale_cleanup_failure_surfaces_diagnostic(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify that if stale deletion fails, StaleChunkCleanupError is raised and new documents remain intact."""
-    db_dir = tmp_path / "chroma_cleanup_fail"
+    db_dir = tmp_path / "qdrant_cleanup_fail"
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
     )
-    v1_docs = [
-        Document(page_content="V1 chunk 1 to be replaced", metadata={"source": "cleanup.pdf", "page_number": 1}),
-        Document(page_content="V1 chunk 2 to be replaced", metadata={"source": "cleanup.pdf", "page_number": 1}),
-    ]
-    index_documents(vs, v1_docs)
-    assert vs._collection.count() == 2
+    try:
+        v1_docs = [
+            Document(page_content="V1 chunk 1 to be replaced", metadata={"source": "cleanup.pdf", "page_number": 1}),
+            Document(page_content="V1 chunk 2 to be replaced", metadata={"source": "cleanup.pdf", "page_number": 1}),
+        ]
+        index_documents(vs, v1_docs)
+        assert _qdrant_count(vs) == 2
 
-    def mock_failing_delete(*args: Any, **kwargs: Any) -> None:
-        raise RuntimeError("Simulated failure deleting stale records from Chroma index")
+        def mock_failing_delete(*args: Any, **kwargs: Any) -> None:
+            raise RuntimeError("Simulated failure deleting stale records from Qdrant index")
 
-    monkeypatch.setattr(vs._collection, "delete", mock_failing_delete)
+        monkeypatch.setattr(vs, "delete", mock_failing_delete)
 
-    v2_docs = [
-        Document(page_content="V2 unified new content", metadata={"source": "cleanup.pdf", "page_number": 1}),
-    ]
-    with pytest.raises(StaleChunkCleanupError) as exc_info:
-        index_documents(vs, v2_docs)
+        v2_docs = [
+            Document(page_content="V2 unified new content", metadata={"source": "cleanup.pdf", "page_number": 1}),
+        ]
+        with pytest.raises(StaleChunkCleanupError) as exc_info:
+            index_documents(vs, v2_docs)
 
-    assert "Failed to delete" in str(exc_info.value)
-    assert len(exc_info.value.stale_ids) == 2
+        assert "Failed to delete" in str(exc_info.value)
+        assert len(exc_info.value.stale_ids) == 2
 
-    monkeypatch.undo()
-    assert vs._collection.count() == 3
-    res = vs.similarity_search("V2 unified", k=1)
-    assert len(res) == 1
-    assert "V2 unified new content" in res[0].page_content
+        monkeypatch.undo()
+        assert _qdrant_count(vs) == 3
+        res = vs.similarity_search("V2 unified", k=1)
+        assert len(res) == 1
+        assert "V2 unified new content" in res[0].page_content
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_partial_page_update_preserves_unrelated_pages(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+def test_qdrant_partial_page_update_preserves_unrelated_pages(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
     """Verify updating only page 2 of a multi-page document preserves page 1 chunks untouched."""
-    db_dir = tmp_path / "chroma_partial_pages"
+    db_dir = tmp_path / "qdrant_partial_pages"
     vs = get_vector_store(
-        provider="chroma",
+        provider="qdrant",
         embeddings=fake_embeddings,
         persist_directory=str(db_dir),
     )
-    initial_docs = [
-        Document(page_content="Page 1 Notice rules and eligibility", metadata={"source": "circular.pdf", "page_number": 1}),
-        Document(page_content="Page 1 Important dates and deadlines", metadata={"source": "circular.pdf", "page_number": 1}),
-        Document(page_content="Page 2 Stale fee structure paragraph 1", metadata={"source": "circular.pdf", "page_number": 2}),
-        Document(page_content="Page 2 Stale fee structure paragraph 2", metadata={"source": "circular.pdf", "page_number": 2}),
-    ]
-    index_documents(vs, initial_docs)
-    assert vs._collection.count() == 4
+    try:
+        initial_docs = [
+            Document(page_content="Page 1 Notice rules and eligibility", metadata={"source": "circular.pdf", "page_number": 1}),
+            Document(page_content="Page 1 Important dates and deadlines", metadata={"source": "circular.pdf", "page_number": 1}),
+            Document(page_content="Page 2 Stale fee structure paragraph 1", metadata={"source": "circular.pdf", "page_number": 2}),
+            Document(page_content="Page 2 Stale fee structure paragraph 2", metadata={"source": "circular.pdf", "page_number": 2}),
+        ]
+        index_documents(vs, initial_docs)
+        assert _qdrant_count(vs) == 4
 
-    page_2_update = [
-        Document(page_content="Page 2 Revised fee structure: completely updated", metadata={"source": "circular.pdf", "page_number": 2}),
-    ]
-    index_documents(vs, page_2_update, update_mode="partial_pages")
+        page_2_update = [
+            Document(page_content="Page 2 Revised fee structure: completely updated", metadata={"source": "circular.pdf", "page_number": 2}),
+        ]
+        index_documents(vs, page_2_update, update_mode="partial_pages")
 
-    assert vs._collection.count() == 3
+        assert _qdrant_count(vs) == 3
 
-    p1_results = vs.similarity_search("Notice rules and eligibility", k=5)
-    assert any("Page 1 Notice rules" in r.page_content for r in p1_results)
+        p1_results = vs.similarity_search("Notice rules and eligibility", k=5)
+        assert any("Page 1 Notice rules" in r.page_content for r in p1_results)
 
-    p2_results = vs.similarity_search("Revised fee structure", k=5)
-    assert len(p2_results) >= 1
-    assert "Revised fee structure: completely updated" in p2_results[0].page_content
-    assert not any("Stale fee structure" in r.page_content for r in p2_results)
+        p2_results = vs.similarity_search("Revised fee structure", k=5)
+        assert len(p2_results) >= 1
+        assert "Revised fee structure: completely updated" in p2_results[0].page_content
+        assert not any("Stale fee structure" in r.page_content for r in p2_results)
+    finally:
+        close_vector_store(vs)
 
 
 def test_source_identity_different_directories_same_filename(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
@@ -1101,19 +1243,22 @@ def test_source_identity_different_directories_same_filename(tmp_path: Path, fak
     id_b = generate_chunk_id(source_b, 1, 1, "identical text")
     assert id_a != id_b
 
-    db_dir = tmp_path / "chroma_diff_dirs"
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
-    doc_a = Document(page_content="2025 notice content", metadata={"source": source_a, "page_number": 1})
-    doc_b = Document(page_content="2026 notice content", metadata={"source": source_b, "page_number": 1})
-    index_documents(vs, [doc_a, doc_b])
-    assert vs._collection.count() == 2
+    db_dir = tmp_path / "qdrant_diff_dirs"
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
+    try:
+        doc_a = Document(page_content="2025 notice content", metadata={"source": source_a, "page_number": 1})
+        doc_b = Document(page_content="2026 notice content", metadata={"source": source_b, "page_number": 1})
+        index_documents(vs, [doc_a, doc_b])
+        assert _qdrant_count(vs) == 2
 
-    doc_b_updated = Document(page_content="2026 notice updated content", metadata={"source": source_b, "page_number": 1})
-    index_documents(vs, [doc_b_updated])
-    assert vs._collection.count() == 2
+        doc_b_updated = Document(page_content="2026 notice updated content", metadata={"source": source_b, "page_number": 1})
+        index_documents(vs, [doc_b_updated])
+        assert _qdrant_count(vs) == 2
 
-    res_a = vs.similarity_search("2025 notice", k=2)
-    assert any(r.metadata.get("source") == source_a for r in res_a)
+        res_a = vs.similarity_search("2025 notice", k=2)
+        assert any(r.metadata.get("source") == source_a for r in res_a)
+    finally:
+        close_vector_store(vs)
 
 
 def test_source_identity_same_content_different_source() -> None:
@@ -1142,13 +1287,16 @@ def test_source_identity_missing_metadata_raises_error() -> None:
 
 def test_source_identity_same_content_no_metadata_raises(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
     """Verify two documents with identical content and no source metadata are rejected rather than colliding."""
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(tmp_path / "no_meta"))
-    docs = [
-        Document(page_content="Identical notice text", metadata={}),
-        Document(page_content="Identical notice text", metadata={}),
-    ]
-    with pytest.raises(ValueError, match="Cannot derive a stable document identity"):
-        index_documents(vs, docs)
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(tmp_path / "no_meta"))
+    try:
+        docs = [
+            Document(page_content="Identical notice text", metadata={}),
+            Document(page_content="Identical notice text", metadata={}),
+        ]
+        with pytest.raises(ValueError, match="Cannot derive a stable document identity"):
+            index_documents(vs, docs)
+    finally:
+        close_vector_store(vs)
 
 
 def test_source_identity_explicit_source_id_precedence() -> None:
@@ -1184,12 +1332,15 @@ def test_source_identity_spaces_and_underscores_remain_distinct() -> None:
 
 def test_source_identity_repeated_deterministic_indexing(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
     """Verify repeated deterministic indexing preserves identical IDs without duplicates."""
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(tmp_path / "repeat_idx"))
-    docs = [Document(page_content="Deterministic content", metadata={"source": "rules.pdf", "page_number": 1})]
-    index_documents(vs, docs)
-    assert vs._collection.count() == 1
-    index_documents(vs, docs)
-    assert vs._collection.count() == 1
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(tmp_path / "repeat_idx"))
+    try:
+        docs = [Document(page_content="Deterministic content", metadata={"source": "rules.pdf", "page_number": 1})]
+        index_documents(vs, docs)
+        assert _qdrant_count(vs) == 1
+        index_documents(vs, docs)
+        assert _qdrant_count(vs) == 1
+    finally:
+        close_vector_store(vs)
 
 
 def test_source_identity_deterministic_across_processes() -> None:
@@ -1211,254 +1362,289 @@ def test_source_identity_full_sha256_hash() -> None:
     assert suffix == expected_hash
 
 
-def test_chroma_citation_provenance_remains_distinct(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+def test_qdrant_citation_provenance_remains_distinct(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
     """Verify retrieved documents preserve exact source paths for citations."""
-    db_dir = tmp_path / "chroma_citations"
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
-    doc1 = Document(page_content="First notice text", metadata={"source": "notices/2025/doc.pdf", "page_number": 1})
-    doc2 = Document(page_content="Second notice text", metadata={"source": "notices/2026/doc.pdf", "page_number": 1})
-    index_documents(vs, [doc1, doc2])
+    db_dir = tmp_path / "qdrant_citations"
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
+    try:
+        doc1 = Document(page_content="First notice text", metadata={"source": "notices/2025/doc.pdf", "page_number": 1})
+        doc2 = Document(page_content="Second notice text", metadata={"source": "notices/2026/doc.pdf", "page_number": 1})
+        index_documents(vs, [doc1, doc2])
 
-    res = vs.similarity_search("First notice", k=2)
-    sources = {r.metadata.get("source") for r in res}
-    assert "notices/2025/doc.pdf" in sources
-
-
-def test_chroma_new_cosine_collection(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify new Chroma collection configures and persists cosine distance."""
-    db_dir = tmp_path / "chroma_new_cosine"
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
-    col = vs._collection
-    assert col.configuration.get("hnsw", {}).get("space") == "cosine"
-    assert col.metadata.get("hnsw:space") == "cosine"
+        res = vs.similarity_search("First notice", k=2)
+        sources = {r.metadata.get("source") for r in res}
+        assert "notices/2025/doc.pdf" in sources
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_reopen_cosine_collection_succeeds(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify reopening an existing cosine collection succeeds and query behavior works as expected."""
-    db_dir = tmp_path / "chroma_reopen"
-    vs1 = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
+def test_qdrant_new_cosine_collection(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify new Qdrant collection configures and persists Cosine distance."""
+    from qdrant_client.http.models import Distance
+
+    db_dir = tmp_path / "qdrant_new_cosine"
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
+    try:
+        info = vs.client.get_collection(vs.collection_name)
+        assert info.config.params.vectors.distance == Distance.COSINE
+    finally:
+        close_vector_store(vs)
+
+
+def test_qdrant_reopen_cosine_collection_succeeds(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify reopening an existing cosine Qdrant collection succeeds and query behavior works as expected."""
+    from qdrant_client.http.models import Distance
+
+    db_dir = tmp_path / "qdrant_reopen"
+    vs1 = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
     index_documents(vs1, [Document(page_content="Persistent queryable content", metadata={"source": "memo.pdf", "page_number": 1})])
+    close_vector_store(vs1)
 
-    # Reopen
-    vs2 = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
-    assert vs2._collection.configuration.get("hnsw", {}).get("space") == "cosine"
-    res = vs2.similarity_search("Persistent queryable", k=1)
-    assert len(res) == 1
-    assert "Persistent queryable content" in res[0].page_content
+    vs2 = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
+    try:
+        info = vs2.client.get_collection(vs2.collection_name)
+        assert info.config.params.vectors.distance == Distance.COSINE
+        res = vs2.similarity_search("Persistent queryable", k=1)
+        assert len(res) == 1
+        assert "Persistent queryable content" in res[0].page_content
+    finally:
+        close_vector_store(vs2)
 
 
-def test_chroma_incompatible_distance_metric_raises(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify attempting to open an existing L2 collection raises an actionable ValueError."""
-    from langchain_chroma import Chroma
+def test_qdrant_incompatible_distance_metric_raises(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify opening an existing Euclid collection raises ValueError and cleanly releases file lock."""
+    from qdrant_client import QdrantClient
+    from qdrant_client.http.models import Distance, VectorParams
 
-    db_dir = tmp_path / "chroma_incompatible_l2"
-    col_name = "test_l2_collection"
-    # Create an L2 collection directly
-    Chroma(
-        collection_name=col_name,
-        embedding_function=fake_embeddings,
-        persist_directory=str(db_dir),
-        collection_metadata={"hnsw:space": "l2"},
-        collection_configuration={"hnsw": {"space": "l2"}},
-    )
+    db_dir = tmp_path / "qdrant_incompatible_euclid"
+    col_name = "test_euclid_collection"
+    setup_client = QdrantClient(path=str(db_dir))
+    try:
+        setup_client.create_collection(
+            collection_name=col_name,
+            vectors_config=VectorParams(size=384, distance=Distance.EUCLID),
+        )
+    finally:
+        setup_client.close()
 
-    with pytest.raises(ValueError, match="exists with distance metric 'l2', but Bodhan multilingual RAG requires 'cosine'"):
+    with pytest.raises(ValueError, match="exists with distance metric 'Euclid', but Bodhan multilingual RAG requires 'Cosine'"):
         get_vector_store(
-            provider="chroma",
+            provider="qdrant",
             embeddings=fake_embeddings,
             collection_name=col_name,
             persist_directory=str(db_dir),
         )
 
+    # Confirm client lock was closed cleanly on exception before re-raise
+    shutil.rmtree(db_dir)
+    assert not db_dir.exists()
 
-def test_chroma_full_document_replacement_10_pages_to_8_pages(
+
+def test_qdrant_full_document_replacement_10_pages_to_8_pages(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
 ) -> None:
     """Verify a 10-page document revised to 8 pages has removed pages 9 and 10 purged in full_document mode."""
-    db_dir = tmp_path / "chroma_10_to_8"
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
-    v1_docs = [
-        Document(page_content=f"Page {p} rules and provisions content", metadata={"source": "ten_page_doc.pdf", "page_number": p})
-        for p in range(1, 11)
-    ]
-    index_documents(vs, v1_docs, update_mode="full_document")
-    assert vs._collection.count() == 10
+    db_dir = tmp_path / "qdrant_10_to_8"
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
+    try:
+        v1_docs = [
+            Document(page_content=f"Page {p} rules and provisions content", metadata={"source": "ten_page_doc.pdf", "page_number": p})
+            for p in range(1, 11)
+        ]
+        index_documents(vs, v1_docs, update_mode="full_document")
+        assert _qdrant_count(vs) == 10
 
-    # Revision with only 8 pages
-    v2_docs = [
-        Document(page_content=f"Page {p} revised updated rules content", metadata={"source": "ten_page_doc.pdf", "page_number": p})
-        for p in range(1, 9)
-    ]
-    index_documents(vs, v2_docs, update_mode="full_document")
-    assert vs._collection.count() == 8
+        v2_docs = [
+            Document(page_content=f"Page {p} revised updated rules content", metadata={"source": "ten_page_doc.pdf", "page_number": p})
+            for p in range(1, 9)
+        ]
+        index_documents(vs, v2_docs, update_mode="full_document")
+        assert _qdrant_count(vs) == 8
 
-    # Verify pages 9 and 10 are completely gone
-    results = vs.similarity_search("provisions content", k=15)
-    pages = {r.metadata.get("page_number") for r in results}
-    assert 9 not in pages
-    assert 10 not in pages
+        results = vs.similarity_search("provisions content", k=15)
+        pages = {r.metadata.get("page_number") for r in results}
+        assert 9 not in pages
+        assert 10 not in pages
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_full_document_replacement_3_pages_to_1_page(
+def test_qdrant_full_document_replacement_3_pages_to_1_page(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
 ) -> None:
     """Verify a 3-page document revised to 1 page has old pages 2 and 3 purged in full_document mode."""
-    db_dir = tmp_path / "chroma_3_to_1"
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
-    v1_docs = [
-        Document(page_content=f"Initial page {p} content", metadata={"source": "circular.pdf", "page_number": p})
-        for p in range(1, 4)
-    ]
-    index_documents(vs, v1_docs, update_mode="full_document")
-    assert vs._collection.count() == 3
+    db_dir = tmp_path / "qdrant_3_to_1"
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
+    try:
+        v1_docs = [
+            Document(page_content=f"Initial page {p} content", metadata={"source": "circular.pdf", "page_number": p})
+            for p in range(1, 4)
+        ]
+        index_documents(vs, v1_docs, update_mode="full_document")
+        assert _qdrant_count(vs) == 3
 
-    v2_docs = [
-        Document(page_content="Consolidated single page notice", metadata={"source": "circular.pdf", "page_number": 1})
-    ]
-    index_documents(vs, v2_docs, update_mode="full_document")
-    assert vs._collection.count() == 1
+        v2_docs = [
+            Document(page_content="Consolidated single page notice", metadata={"source": "circular.pdf", "page_number": 1})
+        ]
+        index_documents(vs, v2_docs, update_mode="full_document")
+        assert _qdrant_count(vs) == 1
 
-    res = vs.similarity_search("Consolidated", k=5)
-    assert len(res) == 1
-    assert "Consolidated single page notice" in res[0].page_content
+        res = vs.similarity_search("Consolidated", k=5)
+        assert len(res) == 1
+        assert "Consolidated single page notice" in res[0].page_content
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_partial_update_preserves_other_pages(
+def test_qdrant_partial_update_preserves_other_pages(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
 ) -> None:
     """Verify partial_pages mode updates only the specified page while preserving all other pages."""
-    db_dir = tmp_path / "chroma_partial_scope"
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
-    v1_docs = [
-        Document(page_content="Page 1 initial guidelines", metadata={"source": "policy.pdf", "page_number": 1}),
-        Document(page_content="Page 2 initial fee rates", metadata={"source": "policy.pdf", "page_number": 2}),
-        Document(page_content="Page 3 initial contact list", metadata={"source": "policy.pdf", "page_number": 3}),
-    ]
-    index_documents(vs, v1_docs)
-    assert vs._collection.count() == 3
+    db_dir = tmp_path / "qdrant_partial_scope"
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
+    try:
+        v1_docs = [
+            Document(page_content="Page 1 initial guidelines", metadata={"source": "policy.pdf", "page_number": 1}),
+            Document(page_content="Page 2 initial fee rates", metadata={"source": "policy.pdf", "page_number": 2}),
+            Document(page_content="Page 3 initial contact list", metadata={"source": "policy.pdf", "page_number": 3}),
+        ]
+        index_documents(vs, v1_docs)
+        assert _qdrant_count(vs) == 3
 
-    # Update only page 2 in partial_pages mode
-    v2_page_2 = [
-        Document(page_content="Page 2 revised fee rates", metadata={"source": "policy.pdf", "page_number": 2})
-    ]
-    index_documents(vs, v2_page_2, update_mode="partial_pages")
-    assert vs._collection.count() == 3
+        v2_page_2 = [
+            Document(page_content="Page 2 revised fee rates", metadata={"source": "policy.pdf", "page_number": 2})
+        ]
+        index_documents(vs, v2_page_2, update_mode="partial_pages")
+        assert _qdrant_count(vs) == 3
 
-    p1 = vs.similarity_search("Page 1 initial guidelines", k=2)
-    assert len(p1) >= 1
-    assert "Page 1 initial guidelines" in p1[0].page_content
+        p1 = vs.similarity_search("Page 1 initial guidelines", k=2)
+        assert len(p1) >= 1
+        assert "Page 1 initial guidelines" in p1[0].page_content
 
-    p3 = vs.similarity_search("Page 3 initial contact list", k=2)
-    assert len(p3) >= 1
-    assert "Page 3 initial contact list" in p3[0].page_content
+        p3 = vs.similarity_search("Page 3 initial contact list", k=2)
+        assert len(p3) >= 1
+        assert "Page 3 initial contact list" in p3[0].page_content
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_full_replacement_failed_upsert_preserves_old_data(
+def test_qdrant_full_replacement_failed_upsert_preserves_old_data(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify failed upsert during full document replacement preserves all original pages."""
-    db_dir = tmp_path / "chroma_fail_replace"
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
-    v1_docs = [
-        Document(page_content=f"Page {p} existing data", metadata={"source": "important.pdf", "page_number": p})
-        for p in range(1, 6)
-    ]
-    index_documents(vs, v1_docs, update_mode="full_document")
-    assert vs._collection.count() == 5
+    db_dir = tmp_path / "qdrant_fail_replace"
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
+    try:
+        v1_docs = [
+            Document(page_content=f"Page {p} existing data", metadata={"source": "important.pdf", "page_number": p})
+            for p in range(1, 6)
+        ]
+        index_documents(vs, v1_docs, update_mode="full_document")
+        assert _qdrant_count(vs) == 5
 
-    def mock_fail_add(*args: Any, **kwargs: Any) -> list[str]:
-        raise RuntimeError("Upsert aborted due to internal Chroma error")
+        def mock_fail_add(*args: Any, **kwargs: Any) -> list[str]:
+            raise RuntimeError("Upsert aborted due to internal Qdrant error")
 
-    monkeypatch.setattr(vs, "add_documents", mock_fail_add)
+        monkeypatch.setattr(vs, "add_documents", mock_fail_add)
 
-    v2_docs = [
-        Document(page_content="Replacement page 1", metadata={"source": "important.pdf", "page_number": 1})
-    ]
-    with pytest.raises(RuntimeError, match="Upsert aborted due to internal Chroma error"):
-        index_documents(vs, v2_docs, update_mode="full_document")
+        v2_docs = [
+            Document(page_content="Replacement page 1", metadata={"source": "important.pdf", "page_number": 1})
+        ]
+        with pytest.raises(RuntimeError, match="Upsert aborted due to internal Qdrant error"):
+            index_documents(vs, v2_docs, update_mode="full_document")
 
-    monkeypatch.undo()
-    assert vs._collection.count() == 5
+        monkeypatch.undo()
+        assert _qdrant_count(vs) == 5
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_delete_source_documents_success(
+def test_qdrant_delete_source_documents_success(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
 ) -> None:
     """Verify delete_source_documents deletes all chunks for target document while preserving others."""
-    db_dir = tmp_path / "chroma_delete_source"
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
-    docs_a = [
-        Document(page_content="Doc A page 1", metadata={"source": "docA.pdf", "page_number": 1}),
-        Document(page_content="Doc A page 2", metadata={"source": "docA.pdf", "page_number": 2}),
-    ]
-    docs_b = [
-        Document(page_content="Doc B page 1", metadata={"source": "docB.pdf", "page_number": 1}),
-    ]
-    index_documents(vs, docs_a + docs_b)
-    assert vs._collection.count() == 3
+    db_dir = tmp_path / "qdrant_delete_source"
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
+    try:
+        docs_a = [
+            Document(page_content="Doc A page 1", metadata={"source": "docA.pdf", "page_number": 1}),
+            Document(page_content="Doc A page 2", metadata={"source": "docA.pdf", "page_number": 2}),
+        ]
+        docs_b = [
+            Document(page_content="Doc B page 1", metadata={"source": "docB.pdf", "page_number": 1}),
+        ]
+        index_documents(vs, docs_a + docs_b)
+        assert _qdrant_count(vs) == 3
 
-    # Delete docA
-    deleted = delete_source_documents(vs, source="docA.pdf")
-    assert deleted == 2
-    assert vs._collection.count() == 1
+        deleted = delete_source_documents(vs, source="docA.pdf")
+        assert deleted == 2
+        assert _qdrant_count(vs) == 1
 
-    # Doc B is still present
-    res = vs.similarity_search("Doc B", k=2)
-    assert len(res) == 1
-    assert res[0].metadata["source"] == "docB.pdf"
+        res = vs.similarity_search("Doc B", k=2)
+        assert len(res) == 1
+        assert res[0].metadata["source"] == "docB.pdf"
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_delete_source_documents_missing_args_raises(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+def test_qdrant_delete_source_documents_missing_args_raises(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
     """Verify delete_source_documents raises ValueError if neither source nor source_id is provided."""
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(tmp_path / "del_err"))
-    with pytest.raises(ValueError, match="Either 'source_id' or 'source' must be provided"):
-        delete_source_documents(vs)
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(tmp_path / "del_err"))
+    try:
+        with pytest.raises(ValueError, match="Either 'source_id' or 'source' must be provided"):
+            delete_source_documents(vs)
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_delete_source_documents_strict_scoping(
+def test_qdrant_delete_source_documents_strict_scoping(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
 ) -> None:
-    """Verify deleting by explicit source_id in Chroma strictly deletes that source_id only, even with identical raw source."""
-    db_dir = tmp_path / "chroma_strict_del"
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
-    doc1 = Document(page_content="Notice Version 1", metadata={"source": "shared.pdf", "source_id": "sid_1", "page_number": 1})
-    doc2 = Document(page_content="Notice Version 2", metadata={"source": "shared.pdf", "source_id": "sid_2", "page_number": 1})
-    index_documents(vs, [doc1, doc2])
-    assert vs._collection.count() == 2
+    """Verify deleting by explicit source_id in Qdrant strictly deletes that source_id only, even with identical raw source."""
+    db_dir = tmp_path / "qdrant_strict_del"
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
+    try:
+        doc1 = Document(page_content="Notice Version 1", metadata={"source": "shared.pdf", "source_id": "sid_1", "page_number": 1})
+        doc2 = Document(page_content="Notice Version 2", metadata={"source": "shared.pdf", "source_id": "sid_2", "page_number": 1})
+        index_documents(vs, [doc1, doc2])
+        assert _qdrant_count(vs) == 2
 
-    # Delete sid_1 explicitly
-    deleted = delete_source_documents(vs, source_id="sid_1", source="shared.pdf")
-    assert deleted == 1
-    assert vs._collection.count() == 1
+        deleted = delete_source_documents(vs, source_id="sid_1", source="shared.pdf")
+        assert deleted == 1
+        assert _qdrant_count(vs) == 1
 
-    remaining = vs._collection.get(include=["metadatas"])
-    assert remaining["ids"]
-    assert remaining["metadatas"][0]["source_id"] == "sid_2"
-    assert remaining["metadatas"][0]["source"] == "shared.pdf"
+        remaining, _ = vs.client.scroll(collection_name=vs.collection_name, limit=10, with_payload=True)
+        assert len(remaining) == 1
+        assert remaining[0].payload["metadata"]["source_id"] == "sid_2"
+        assert remaining[0].payload["metadata"]["source"] == "shared.pdf"
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_delete_source_documents_nonexistent_id(
+def test_qdrant_delete_source_documents_nonexistent_id(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
 ) -> None:
-    """Verify deleting a nonexistent source_id in Chroma returns 0 and does not delete records matching display source."""
-    db_dir = tmp_path / "chroma_nonexist_del"
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(db_dir))
-    doc = Document(page_content="Notice Content", metadata={"source": "important.pdf", "source_id": "real_sid", "page_number": 1})
-    index_documents(vs, [doc])
-    assert vs._collection.count() == 1
+    """Verify deleting a nonexistent source_id in Qdrant returns 0 and does not delete records matching display source."""
+    db_dir = tmp_path / "qdrant_nonexist_del"
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(db_dir))
+    try:
+        doc = Document(page_content="Notice Content", metadata={"source": "important.pdf", "source_id": "real_sid", "page_number": 1})
+        index_documents(vs, [doc])
+        assert _qdrant_count(vs) == 1
 
-    # Nonexistent source_id with matching source
-    deleted = delete_source_documents(vs, source_id="nonexistent_sid", source="important.pdf")
-    assert deleted == 0
-    assert vs._collection.count() == 1
+        deleted = delete_source_documents(vs, source_id="nonexistent_sid", source="important.pdf")
+        assert deleted == 0
+        assert _qdrant_count(vs) == 1
+    finally:
+        close_vector_store(vs)
 
 
 def test_inmemory_delete_source_documents_strict_scoping(
@@ -1663,76 +1849,86 @@ def test_inmemory_stale_cleanup_failure_surfaces_diagnostic(
     assert len(exc_info.value.stale_ids) >= 1
 
 
-def test_chroma_empty_document_first_ingestion_raises(
+def test_qdrant_empty_document_first_ingestion_raises(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
 ) -> None:
-    """Verify indexing an empty document in Chroma raises an actionable ValueError and leaves store empty."""
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(tmp_path / "chroma_empty_first"))
-    docs = [Document(page_content="", metadata={"source": "empty.pdf", "page_number": 1})]
-    with pytest.raises(ValueError, match="No passage chunks could be generated.*delete_source_documents"):
-        index_documents(vs, docs)
-    assert vs._collection.count() == 0
+    """Verify indexing an empty document in Qdrant raises an actionable ValueError and leaves store empty."""
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(tmp_path / "qdrant_empty_first"))
+    try:
+        docs = [Document(page_content="", metadata={"source": "empty.pdf", "page_number": 1})]
+        with pytest.raises(ValueError, match="No passage chunks could be generated.*delete_source_documents"):
+            index_documents(vs, docs)
+        assert _qdrant_count(vs) == 0
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_whitespace_only_document_raises(
+def test_qdrant_whitespace_only_document_raises(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
 ) -> None:
-    """Verify indexing whitespace-only document in Chroma raises actionable ValueError and leaves store empty."""
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(tmp_path / "chroma_ws_first"))
-    docs = [Document(page_content="   \n\t  \n  ", metadata={"source": "whitespace.pdf", "page_number": 1})]
-    with pytest.raises(ValueError, match="No passage chunks could be generated.*delete_source_documents"):
-        index_documents(vs, docs)
-    assert vs._collection.count() == 0
+    """Verify indexing whitespace-only document in Qdrant raises actionable ValueError and leaves store empty."""
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(tmp_path / "qdrant_ws_first"))
+    try:
+        docs = [Document(page_content="   \n\t  \n  ", metadata={"source": "whitespace.pdf", "page_number": 1})]
+        with pytest.raises(ValueError, match="No passage chunks could be generated.*delete_source_documents"):
+            index_documents(vs, docs)
+        assert _qdrant_count(vs) == 0
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_empty_full_document_update_preserves_old_data(
+def test_qdrant_empty_full_document_update_preserves_old_data(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
 ) -> None:
-    """Verify attempting empty full_document update on existing Chroma source raises error and preserves old data."""
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(tmp_path / "chroma_empty_full"))
-    initial_docs = [
-        Document(page_content="Valid policy section 1 text", metadata={"source": "policy.pdf", "page_number": 1}),
-        Document(page_content="Valid policy section 2 text", metadata={"source": "policy.pdf", "page_number": 2}),
-    ]
-    index_documents(vs, initial_docs)
-    assert vs._collection.count() == 2
+    """Verify attempting empty full_document update on existing Qdrant source raises error and preserves old data."""
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(tmp_path / "qdrant_empty_full"))
+    try:
+        initial_docs = [
+            Document(page_content="Valid policy section 1 text", metadata={"source": "policy.pdf", "page_number": 1}),
+            Document(page_content="Valid policy section 2 text", metadata={"source": "policy.pdf", "page_number": 2}),
+        ]
+        index_documents(vs, initial_docs)
+        assert _qdrant_count(vs) == 2
 
-    empty_update = [Document(page_content="", metadata={"source": "policy.pdf", "page_number": 1})]
-    with pytest.raises(ValueError, match="No passage chunks could be generated.*delete_source_documents"):
-        index_documents(vs, empty_update, update_mode="full_document")
+        empty_update = [Document(page_content="", metadata={"source": "policy.pdf", "page_number": 1})]
+        with pytest.raises(ValueError, match="No passage chunks could be generated.*delete_source_documents"):
+            index_documents(vs, empty_update, update_mode="full_document")
 
-    # Verify old data remains completely intact
-    assert vs._collection.count() == 2
-    res = vs.similarity_search("Valid policy section", k=5)
-    assert len(res) == 2
-    assert any("section 1" in r.page_content for r in res)
-    assert any("section 2" in r.page_content for r in res)
+        assert _qdrant_count(vs) == 2
+        res = vs.similarity_search("Valid policy section", k=5)
+        assert len(res) == 2
+        assert any("section 1" in r.page_content for r in res)
+        assert any("section 2" in r.page_content for r in res)
+    finally:
+        close_vector_store(vs)
 
 
-def test_chroma_empty_partial_page_update_preserves_old_data(
+def test_qdrant_empty_partial_page_update_preserves_old_data(
     tmp_path: Path,
     fake_embeddings: DeterministicFakeEmbeddings,
 ) -> None:
-    """Verify attempting empty partial_pages update on existing Chroma source raises error and preserves old data."""
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(tmp_path / "chroma_empty_part"))
-    initial_docs = [
-        Document(page_content="Handbook rules page 1", metadata={"source": "handbook.pdf", "page_number": 1}),
-        Document(page_content="Handbook rules page 2", metadata={"source": "handbook.pdf", "page_number": 2}),
-    ]
-    index_documents(vs, initial_docs)
-    assert vs._collection.count() == 2
+    """Verify attempting empty partial_pages update on existing Qdrant source raises error and preserves old data."""
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(tmp_path / "qdrant_empty_part"))
+    try:
+        initial_docs = [
+            Document(page_content="Handbook rules page 1", metadata={"source": "handbook.pdf", "page_number": 1}),
+            Document(page_content="Handbook rules page 2", metadata={"source": "handbook.pdf", "page_number": 2}),
+        ]
+        index_documents(vs, initial_docs)
+        assert _qdrant_count(vs) == 2
 
-    whitespace_update = [Document(page_content="   \n\t ", metadata={"source": "handbook.pdf", "page_number": 2})]
-    with pytest.raises(ValueError, match="No passage chunks could be generated.*delete_source_documents"):
-        index_documents(vs, whitespace_update, update_mode="partial_pages")
+        whitespace_update = [Document(page_content="   \n\t ", metadata={"source": "handbook.pdf", "page_number": 2})]
+        with pytest.raises(ValueError, match="No passage chunks could be generated.*delete_source_documents"):
+            index_documents(vs, whitespace_update, update_mode="partial_pages")
 
-    # Verify old data remains intact
-    assert vs._collection.count() == 2
-    res = vs.similarity_search("Handbook rules", k=5)
-    assert len(res) == 2
+        assert _qdrant_count(vs) == 2
+        res = vs.similarity_search("Handbook rules", k=5)
+        assert len(res) == 2
+    finally:
+        close_vector_store(vs)
 
 
 def test_inmemory_empty_document_first_ingestion_raises(
@@ -1803,34 +1999,40 @@ def test_inmemory_empty_partial_page_update_preserves_old_data(
     assert len(res) == 2
 
 
-def test_chroma_invalid_update_mode_raises(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+def test_qdrant_invalid_update_mode_raises(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
     """Verify passing an unsupported update_mode raises ValueError."""
-    vs = get_vector_store(provider="chroma", embeddings=fake_embeddings, persist_directory=str(tmp_path / "bad_mode"))
-    docs = [Document(page_content="Text", metadata={"source": "doc.pdf", "page_number": 1})]
-    with pytest.raises(ValueError, match="Unsupported update_mode: 'random_mode'"):
-        index_documents(vs, docs, update_mode="random_mode")
+    vs = get_vector_store(provider="qdrant", embeddings=fake_embeddings, persist_directory=str(tmp_path / "bad_mode"))
+    try:
+        docs = [Document(page_content="Text", metadata={"source": "doc.pdf", "page_number": 1})]
+        with pytest.raises(ValueError, match="Unsupported update_mode: 'random_mode'"):
+            index_documents(vs, docs, update_mode="random_mode")
+    finally:
+        close_vector_store(vs)
 
 
-def test_vector_store_switching_chroma_and_inmemory(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
-    """Verify seamless switching between Chroma and InMemory backends using configuration."""
-    chroma_cfg = RAGConfig(
-        vector_store_provider="chroma",
-        chroma_persist_directory=str(tmp_path / "switch_chroma"),
-        chroma_collection_name="switch_test",
+def test_vector_store_switching_qdrant_and_inmemory(tmp_path: Path, fake_embeddings: DeterministicFakeEmbeddings) -> None:
+    """Verify seamless switching between Qdrant Local and InMemory backends using configuration."""
+    qdrant_cfg = RAGConfig(
+        vector_store_provider="qdrant",
+        qdrant_persist_directory=str(tmp_path / "switch_qdrant"),
+        qdrant_collection_name="switch_test",
     )
-    chroma_store = get_vector_store(config=chroma_cfg, embeddings=fake_embeddings)
-    assert hasattr(chroma_store, "_collection")
+    qdrant_store = get_vector_store(config=qdrant_cfg, embeddings=fake_embeddings)
+    try:
+        assert hasattr(qdrant_store, "client")
 
-    inmem_cfg = RAGConfig(vector_store_provider="inmemory")
-    inmem_store = get_vector_store(config=inmem_cfg, embeddings=fake_embeddings)
-    assert isinstance(inmem_store, InMemoryVectorStore)
+        inmem_cfg = RAGConfig(vector_store_provider="inmemory")
+        inmem_store = get_vector_store(config=inmem_cfg, embeddings=fake_embeddings)
+        assert isinstance(inmem_store, InMemoryVectorStore)
 
-    doc = Document(page_content="Switchable backend test content", metadata={"source": "test.txt"})
-    index_documents(chroma_store, [doc])
-    index_documents(inmem_store, [doc])
+        doc = Document(page_content="Switchable backend test content", metadata={"source": "test.txt"})
+        index_documents(qdrant_store, [doc])
+        index_documents(inmem_store, [doc])
 
-    assert len(chroma_store.similarity_search("Switchable", k=1)) == 1
-    assert len(inmem_store.similarity_search("Switchable", k=1)) == 1
+        assert len(qdrant_store.similarity_search("Switchable", k=1)) == 1
+        assert len(inmem_store.similarity_search("Switchable", k=1)) == 1
+    finally:
+        close_vector_store(qdrant_store)
 
 
 
@@ -2491,19 +2693,14 @@ def test_full_mocked_rag_pipeline(
 
     mock_llm = MockGroundedChatModel(canned_answer="Eligible students receive scholarship [S1].")
     cfg = RAGConfig(
+        vector_store_provider="qdrant",
+        qdrant_persist_directory=str(tmp_path / "qdrant_e2e"),
         embedding_provider="fake",
         top_k=2,
     )
 
-    with patch("pymupdf.open") as mock_open:
-        mock_doc = MagicMock()
-        mock_doc.__len__.return_value = 1
-        mock_page = MagicMock()
-        mock_pix = MagicMock()
-        mock_pix.tobytes.return_value = b"\x89PNG\r\n\x1a\nfakebytes"
-        mock_page.get_pixmap.return_value = mock_pix
-        mock_doc.__getitem__.return_value = mock_page
-        mock_open.return_value = mock_doc
+    with patch("pypdfium2.PdfDocument") as mock_pdf_cls:
+        mock_pdf_cls.return_value = _mock_pdfium_document()
 
         results = run_rag_pipeline(
             config=cfg,

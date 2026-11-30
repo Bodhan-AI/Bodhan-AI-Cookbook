@@ -21,13 +21,15 @@ from .ingestion import ingest_documents
 from .retrieval import get_retriever, retrieve_passages
 from .vector_store import (
     StaleChunkCleanupError,
+    close_vector_store,
     create_vector_store,
     delete_source_documents,
     generate_chunk_id,
+    generate_qdrant_point_id,
     get_source_identity,
     get_vector_store,
     index_documents,
-    normalize_metadata_for_chroma,
+    normalize_metadata,
 )
 
 __all__ = [
@@ -37,12 +39,14 @@ __all__ = [
     "DeterministicFakeEmbeddings",
     "create_vector_store",
     "get_vector_store",
+    "close_vector_store",
     "index_documents",
     "delete_source_documents",
     "generate_chunk_id",
+    "generate_qdrant_point_id",
     "get_source_identity",
     "StaleChunkCleanupError",
-    "normalize_metadata_for_chroma",
+    "normalize_metadata",
     "get_retriever",
     "retrieve_passages",
     "CitationInfo",

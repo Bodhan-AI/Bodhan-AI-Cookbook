@@ -30,8 +30,8 @@ examples/*/sample_data/*
 !examples/*/sample_data/.gitkeep
 
 # Vector store persistence
-.chroma/
-**/.chroma/
+.qdrant/
+**/.qdrant/
 
 # OS / IDE
 .DS_Store

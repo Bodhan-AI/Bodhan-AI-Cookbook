@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import struct
 import sys
+import zlib
 from pathlib import Path
 
 import httpx
-import pymupdf
+import pypdfium2 as pdfium
 import pytest
 
 INTEGRATIONS_DIR = Path(__file__).resolve().parent.parent / "integrations" / "langchain"
@@ -20,20 +23,76 @@ from bodhan_langchain.ocr_loader import BodhanOCRLoader  # noqa: E402
 
 DUMMY_KEY = "dummy-ocr-loader-key"
 
+# Minimal valid 16x16 RGB JFIF JPEG image for offline image loader fixtures
+_MINIMAL_JPEG_BYTES = (
+    b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    b"\xff\xdb\x00C\x00\x08\x06\x06\x07\x06\x05\x08\x07\x07\x07\t\t\x08\n"
+    b"\x0c\x14\r\x0c\x0b\x0b\x0c\x19\x12\x13\x0f\x14\x1d\x1a\x1f\x1e\x1d"
+    b"\x1a\x1c\x1c $.' \",#\x1c\x1c(7),01444\x1f'9=82<.342\xff\xdb\x00C"
+    b"\x01\t\t\t\x0c\x0b\x0c\x18\r\r\x182!\x1c!222222222222222222222222"
+    b"22222222222222222222222222\xff\xc0\x00\x11\x08\x00\x10\x00\x10\x03"
+    b"\x01\"\x00\x02\x11\x01\x03\x11\x01\xff\xc4\x00\x1f\x00\x00\x01\x05"
+    b"\x01\x01\x01\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x01\x02"
+    b"\x03\x04\x05\x06\x07\x08\t\n\x0b\xff\xc4\x00\xb5\x10\x00\x02\x01"
+    b"\x03\x03\x02\x04\x03\x05\x05\x04\x04\x00\x00\x01}\x01\x02\x03\x00"
+    b"\x04\x11\x05\x12!1A\x06\x13Qa\x07\"q\x142\x81\x91\xa1\x08#B\xb1\xc1"
+    b"\x15R\xd1\xf0$3br\x82\t\n\x16\x17\x18\x19\x1a%&'()*456789:CDEFGHIJ"
+    b"STUVWXYZcdefghijstuvwxyz\x83\x84\x85\x86\x87\x88\x89\x8a\x92\x93\x94"
+    b"\x95\x96\x97\x98\x99\x9a\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xb2\xb3"
+    b"\xb4\xb5\xb6\xb7\xb8\xb9\xba\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xd2"
+    b"\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9"
+    b"\xea\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xff\xc4\x00\x1f\x01\x00"
+    b"\x03\x01\x01\x01\x01\x01\x01\x01\x01\x01\x00\x00\x00\x00\x00\x00"
+    b"\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\xff\xc4\x00\xb5\x11\x00"
+    b"\x02\x01\x02\x04\x04\x03\x04\x07\x05\x04\x04\x00\x01\x02w\x00\x01"
+    b"\x02\x03\x11\x04\x05!1\x06\x12AQ\x07aq\x13\"2\x81\x08\x14B\x91\xa1"
+    b"\xb1\xc1\t#3R\xf0\x15br\xd1\n\x16$4\xe1%\xf1\x17\x18\x19\x1a&'()*"
+    b"56789:CDEFGHIJSTUVWXYZcdefghijstuvwxyz\x82\x83\x84\x85\x86\x87\x88"
+    b"\x89\x8a\x92\x93\x94\x95\x96\x97\x98\x99\x9a\xa2\xa3\xa4\xa5\xa6"
+    b"\xa7\xa8\xa9\xaa\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xc2\xc3\xc4"
+    b"\xc5\xc6\xc7\xc8\xc9\xca\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xe2"
+    b"\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9"
+    b"\xfa\xff\xda\x00\x0c\x03\x01\x00\x02\x11\x03\x11\x00?\x00\xf7\xfa"
+    b"(\xa2\x80?\xff\xd9"
+)
+
+
+def _make_minimal_png_bytes(width: int = 16, height: int = 16) -> bytes:
+    """Create a valid minimal RGB PNG image in memory without external libraries."""
+    raw_scanlines = b"".join(b"\x00" + (b"\xff\xff\xff" * width) for _ in range(height))
+    compressed = zlib.compress(raw_scanlines)
+
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack("!IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", compressed) + _chunk(b"IEND", b"")
+
 
 @pytest.fixture
 def sample_pdf(tmp_path: Path) -> Path:
-    """Create a temporary 2-page PDF file."""
+    """Create a temporary 2-page PDF file via pypdfium2."""
     pdf_path = tmp_path / "sample_test.pdf"
-    doc = pymupdf.open()
-    # Page 1
-    p1 = doc.new_page(width=400, height=300)
-    p1.insert_text((50, 50), "Page One Content")
-    # Page 2
-    p2 = doc.new_page(width=400, height=300)
-    p2.insert_text((50, 50), "Page Two Content")
-    doc.save(str(pdf_path))
-    doc.close()
+    doc = pdfium.PdfDocument.new()
+    try:
+        doc.new_page(width=400, height=300)
+        doc.new_page(width=400, height=300)
+        doc.save(str(pdf_path))
+    finally:
+        doc.close()
+    return pdf_path
+
+
+@pytest.fixture
+def single_page_pdf(tmp_path: Path) -> Path:
+    """Create a temporary single-page PDF file via pypdfium2."""
+    pdf_path = tmp_path / "single_page_test.pdf"
+    doc = pdfium.PdfDocument.new()
+    try:
+        doc.new_page(width=400, height=300)
+        doc.save(str(pdf_path))
+    finally:
+        doc.close()
     return pdf_path
 
 
@@ -41,12 +100,7 @@ def sample_pdf(tmp_path: Path) -> Path:
 def sample_png(tmp_path: Path) -> Path:
     """Create a temporary PNG image."""
     png_path = tmp_path / "sample_test.png"
-    doc = pymupdf.open()
-    page = doc.new_page(width=200, height=200)
-    page.insert_text((20, 20), "PNG OCR Test")
-    pix = page.get_pixmap()
-    pix.save(str(png_path))
-    doc.close()
+    png_path.write_bytes(_make_minimal_png_bytes(32, 32))
     return png_path
 
 
@@ -54,12 +108,7 @@ def sample_png(tmp_path: Path) -> Path:
 def sample_jpeg(tmp_path: Path) -> Path:
     """Create a temporary JPEG image."""
     jpg_path = tmp_path / "sample_test.jpg"
-    doc = pymupdf.open()
-    page = doc.new_page(width=200, height=200)
-    page.insert_text((20, 20), "JPEG OCR Test")
-    pix = page.get_pixmap()
-    pix.pil_save(str(jpg_path), format="JPEG")
-    doc.close()
+    jpg_path.write_bytes(_MINIMAL_JPEG_BYTES)
     return jpg_path
 
 
@@ -343,14 +392,14 @@ def test_loader_pdf_early_generator_termination_releases_resources(sample_pdf: P
     # GeneratorExit handled cleanly without leaking handles or crashing
 
 
-def test_loader_pdf_without_pymupdf_raises_clear_error(sample_pdf: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify that attempting to load a PDF without PyMuPDF installed raises an informative ImportError."""
+def test_loader_pdf_without_pypdfium2_raises_clear_error(sample_pdf: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify that attempting to load a PDF without pypdfium2 installed raises an informative ImportError."""
     import builtins
     real_import = builtins.__import__
 
     def mock_import(name, *args, **kwargs):
-        if name == "pymupdf":
-            raise ImportError("No module named 'pymupdf'")
+        if name == "pypdfium2":
+            raise ImportError("No module named 'pypdfium2'")
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", mock_import)
@@ -361,25 +410,25 @@ def test_loader_pdf_without_pymupdf_raises_clear_error(sample_pdf: Path, monkeyp
     with pytest.raises(ImportError) as exc_info:
         loader.load()
 
-    assert "PyMuPDF is required for PDF OCR loading" in str(exc_info.value)
+    assert "pypdfium2 is required for PDF OCR loading" in str(exc_info.value)
     assert "requirements-pdf.txt" in str(exc_info.value)
 
 
-def test_image_ocr_works_without_pymupdf(sample_png: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify that image OCR functionality works completely independently of PyMuPDF."""
+def test_image_ocr_works_without_pypdfium2(sample_png: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify that image OCR functionality works completely independently of pypdfium2."""
     import builtins
     real_import = builtins.__import__
 
     def mock_import(name, *args, **kwargs):
-        if name == "pymupdf":
-            raise ImportError("No module named 'pymupdf'")
+        if name == "pypdfium2":
+            raise ImportError("No module named 'pypdfium2'")
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", mock_import)
 
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={
-            "choices": [{"message": {"content": "Image text without PyMuPDF"}}],
+            "choices": [{"message": {"content": "Image text without pypdfium2"}}],
             "blocks": [],
         })
 
@@ -388,7 +437,7 @@ def test_image_ocr_works_without_pymupdf(sample_png: Path, monkeypatch: pytest.M
     docs = loader.load()
 
     assert len(docs) == 1
-    assert docs[0].page_content == "Image text without PyMuPDF"
+    assert docs[0].page_content == "Image text without pypdfium2"
 
 
 def test_ocr_loader_page_indexing_and_numbering(sample_pdf: Path) -> None:
@@ -433,3 +482,54 @@ def test_ocr_loader_model_specific_api_key(sample_png: Path, monkeypatch: pytest
     docs = loader.load()
     assert len(docs) == 1
     assert recorded_key == "specific-ocr-key-loader"
+
+
+def test_ocr_loader_single_page_pdf_and_dpi_scaling(single_page_pdf: Path) -> None:
+    """Verify single-page PDF rasterization respects DPI scaling and sends valid PNG data URLs."""
+    rendered_dimensions: list[tuple[int, int]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        data_url = body["messages"][0]["content"][0]["image_url"]["url"]
+        assert data_url.startswith("data:image/png;base64,")
+        raw_png = base64.b64decode(data_url.split(",", 1)[1])
+        assert raw_png.startswith(b"\x89PNG\r\n\x1a\n")
+        # Parse IHDR width/height (bytes 16..24)
+        w, h = struct.unpack("!II", raw_png[16:24])
+        rendered_dimensions.append((w, h))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Rendered Page"}}]})
+
+    for dpi_val in (72, 150, 300):
+        client = BodhanClient(
+            api_key=DUMMY_KEY,
+            http_client=httpx.Client(transport=httpx.MockTransport(handler), base_url="https://api.bodhan.ai"),
+        )
+        docs = BodhanOCRLoader(single_page_pdf, client=client, dpi=dpi_val).load()
+        assert len(docs) == 1
+        assert docs[0].metadata["total_pages"] == 1
+        assert docs[0].metadata["page"] == 0
+        assert docs[0].metadata["page_number"] == 1
+
+    # Base page is 400x300 pts @ 72 DPI; higher DPI must scale pixel dimensions proportionally
+    assert rendered_dimensions[0] == (400, 300)
+    assert rendered_dimensions[1][0] > rendered_dimensions[0][0]
+    assert rendered_dimensions[2][0] > rendered_dimensions[1][0]
+    assert rendered_dimensions[2][1] >= 1249
+
+
+def test_ocr_loader_pdf_error_closes_stream_windows_safe(tmp_path: Path) -> None:
+    """Verify corrupt or zero-page PDFs release OS file handles cleanly on Windows."""
+    zero_page = tmp_path / "zero_page.pdf"
+    d0 = pdfium.PdfDocument.new()
+    try:
+        d0.save(str(zero_page))
+    finally:
+        d0.close()
+
+    client = BodhanClient(api_key=DUMMY_KEY, http_client=httpx.Client())
+    with pytest.raises(BodhanValidationError, match="Failed to open PDF document"):
+        BodhanOCRLoader(zero_page, client=client).load()
+
+    # File must not remain locked by PDFium on Windows
+    zero_page.unlink()
+    assert not zero_page.exists()

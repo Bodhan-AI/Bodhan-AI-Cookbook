@@ -9,10 +9,10 @@ This package empowers developers to build multilingual document processing pipel
 ## Features
 
 - **`BodhanClient` & `BodhanAsyncClient`**: High-performance HTTP client built on HTTPX with connection pooling, rate limit detection and `retry_after` surfacing, credential and payload sanitization in error logs and exception bodies, and dual-transport fallback for translation (primary `POST /translate` with automatic fallback on HTTP 404 to `/v1/chat/completions`, resolving GitHub Issue #34).
-- **`BodhanOCRLoader`**: Native LangChain `BaseLoader` supporting images (`.png`, `.jpg`, `.jpeg`) and multi-page PDFs (via optional PyMuPDF rasterization). Performs magic byte signature validation, base64 data URL formatting, markdown extraction, layout block metadata preservation (including `order`, `label`, `type`, `bbox_xyxy` float coordinates, and `conf`), and exposes both `page` (zero-indexed page index) and `page_number` (one-indexed human-facing page number) metadata. Explicitly validates image formats and rejects unsupported types (such as WebP, GIF, SVG) with actionable error messages.
+- **`BodhanOCRLoader`**: Native LangChain `BaseLoader` supporting images (`.png`, `.jpg`, `.jpeg`) and multi-page PDFs (via optional `pypdfium2` / PDFium rasterization). Performs magic byte signature validation, base64 data URL formatting, markdown extraction, layout block metadata preservation (including `order`, `label`, `type`, `bbox_xyxy` float coordinates, and `conf`), and exposes both `page` (zero-indexed page index) and `page_number` (one-indexed human-facing page number) metadata. Explicitly validates image formats and rejects unsupported types (such as WebP, GIF, SVG) with actionable error messages.
 - **`BodhanTranslationTransformer`**: LangChain `BaseDocumentTransformer` for translating documents across 22 Indian languages plus English (26 language codes). Features immutable document transformations, safe chunking preserving paragraph, sentence, and word boundaries with character fallback for unbroken tokens strictly bounded by `max_chunk_chars`, bounded async concurrency, and user-declared metadata provenance tracking.
 - **`BodhanTranslationTool`**: Pydantic v2-compliant LangChain `BaseTool` enabling conversational agents to dynamically invoke Bodhan Indic Translation with configurable target languages and script validation (omitting script automatically for English).
-- **Grounded Multilingual RAG**: Complete reference example demonstrating end-to-end ingestion of authentic Indic PDF notices, translation to English, semantic chunking, persistent local vector indexing with ChromaDB (`langchain-chroma`) or optional `InMemoryVectorStore`, and grounded companion LLM answers with citation tracking and prompt-guided out-of-domain refusal.
+- **Grounded Multilingual RAG**: Complete reference example demonstrating end-to-end ingestion of authentic Indic PDF notices, translation to English, semantic chunking, persistent local vector indexing with Qdrant Local (`langchain-qdrant`) or optional `InMemoryVectorStore`, and grounded companion LLM answers with citation tracking and prompt-guided out-of-domain refusal.
 
 ---
 
@@ -20,7 +20,7 @@ This package empowers developers to build multilingual document processing pipel
 
 ### Prerequisites
 
-- Python 3.10 or higher for the core integration (Python 3.11+ required for optional PDF processing with PyMuPDF 2.1)
+- Python 3.10 or higher (verified on Python 3.10–3.12 across core, optional PDF rasterization with `pypdfium2`, and Qdrant Local RAG)
 - A Bodhan AI API key from the [Bodhan Console](https://console.bodhan.ai/)
 
 ### Installation
@@ -36,28 +36,28 @@ Core dependencies:
 - `langchain-core==1.7.0`
 - `pydantic==2.13.4`
 
-For multi-page PDF document OCR processing (requires Python 3.11+):
+For multi-page PDF document OCR processing:
 
 ```bash
 pip install -r requirements-pdf.txt
 ```
 
 PDF dependencies:
-- `pymupdf==2.1`
+- `pypdfium2==5.15.2`
 
-> [!IMPORTANT]
-> **PyMuPDF Licensing Notice**: PyMuPDF is licensed under GNU AGPLv3 and also available under a commercial license from Artifex Software, Inc. If you are developing proprietary software and cannot comply with the terms of the AGPLv3, please ensure you acquire an appropriate commercial license from Artifex before deploying PyMuPDF in production. Core image OCR and translation do not require PyMuPDF.
+> [!NOTE]
+> **PDFium & `pypdfium2` Licensing Notices**: `pypdfium2` and Google's underlying PDFium library are dual-licensed under **Apache-2.0** and **BSD-3-Clause**. Prebuilt `pypdfium2` binary wheels also bundle permissively licensed third-party dependency libraries whose full attribution and license texts are included in the `pypdfium2` distribution metadata (`BUILD_LICENSES/` and `LICENSES/`). Core image OCR (`.png`, `.jpg`, `.jpeg`) and translation do not require `pypdfium2`.
 
-For running the Bodhan x Groq Multilingual RAG pipeline with ChromaDB vector store and real Groq generation:
+For running the Bodhan x Groq Multilingual RAG pipeline with Qdrant Local persistent vector store and real Groq generation:
 
 ```bash
-pip install -r requirements-rag-chroma.txt
+pip install -r requirements-rag-qdrant.txt
 pip install -r requirements-rag-groq.txt
 ```
 
-Optional Chroma Vector Store dependencies:
-- `langchain-chroma>=1.1.0`
-- `chromadb>=1.0.0`
+Optional Qdrant Local Vector Store dependencies:
+- `langchain-qdrant==1.1.0`
+- `qdrant-client==1.20.0`
 
 Optional Groq RAG dependencies:
 - `langchain-groq>=0.2.0`
@@ -102,13 +102,13 @@ export BODHAN_API_KEY="your-unified-api-key"
 $env:BODHAN_API_KEY="your-unified-api-key"
 ```
 
-For the Multilingual RAG pipeline, configure vector store preferences (defaults to local ChromaDB):
+For the Multilingual RAG pipeline, configure vector store preferences (defaults to local Qdrant persistent storage):
 
 ```bash
-# Vector store provider (default: chroma, optional: inmemory)
-export VECTOR_STORE_PROVIDER="chroma"
-export CHROMA_PERSIST_DIRECTORY="./.chroma"
-export CHROMA_COLLECTION_NAME="bodhan_multilingual_rag"
+# Vector store provider (default: qdrant, optional: inmemory)
+export VECTOR_STORE_PROVIDER="qdrant"
+export QDRANT_PERSIST_DIRECTORY="./.qdrant"
+export QDRANT_COLLECTION_NAME="bodhan_multilingual_rag"
 ```
 
 ---
@@ -117,7 +117,7 @@ export CHROMA_COLLECTION_NAME="bodhan_multilingual_rag"
 
 ### 1. Document OCR (`indic-ocr`)
 
-Extract structured Markdown and layout metadata from an image or multi-page PDF. `BodhanOCRLoader` supports `.png`, `.jpg`, and `.jpeg` images, as well as multi-page `.pdf` files (when `pymupdf` is installed):
+Extract structured Markdown and layout metadata from an image or multi-page PDF. `BodhanOCRLoader` supports `.png`, `.jpg`, and `.jpeg` images, as well as multi-page `.pdf` files (when `pypdfium2` is installed):
 
 ```python
 from bodhan_langchain import BodhanOCRLoader
@@ -278,7 +278,7 @@ The pipeline showcases a production-ready multilingual knowledge retrieval workf
 2. **Translation Normalization**: Normalizes extracted Indic text into English using `BodhanTranslationTransformer`.
 3. **Tokenizer-Aware Chunking**: Splits translated documents into passages using tokenizer-aware boundaries (`max_chunk_tokens=480`, `chunk_token_overlap=40`) while strictly guaranteeing sequence limit safety and preserving source and page metadata.
 4. **Multilingual E5 Embeddings**: Embeds chunks using `intfloat/multilingual-e5-small` via HuggingFace (512 token max sequence length, 384 dimensions) wrapped in an `E5EmbeddingsAdapter` that automatically enforces `passage: ` prefixing.
-5. **Vector Indexing**: Indexes chunks into local persistent ChromaDB (default) or InMemoryVectorStore using cosine similarity (384-dimensional dense vectors) with deterministic chunk IDs and idempotent upserting.
+5. **Vector Indexing**: Indexes chunks into local persistent Qdrant (`QdrantVectorStore`) or `InMemoryVectorStore` using cosine similarity (384-dimensional dense vectors) with deterministic UUIDv5 point IDs, preserved `original_chunk_id` payload metadata, and idempotent upserting.
 6. **Query Translation & Validation**: Indic questions (Hindi, Tamil, Bengali) are translated to English via `BodhanTranslationTool`. The search query is validated against token limits and prefixed with `query: `.
 7. **Retriever**: Pulls the top supporting context chunks with source and page provenance.
 8. **Real Groq Generation**: Encapsulates retrieved passages in structured XML delimiters (`<retrieved_context>`, `<document>`, `<content>`) and invokes `ChatGroq` with strict grounding and prompt-injection defense rules.
@@ -331,65 +331,66 @@ Answer generation via `ChatGroq` is protected by structured exception handling:
   ```
   OpenAI embeddings do not apply E5 prefixes. For offline unit testing, set `EMBEDDING_PROVIDER="fake"`.
 
-#### Vector Store Architecture: ChromaDB & InMemoryVectorStore
+#### Vector Store Architecture: Qdrant Local & InMemoryVectorStore
 
-The RAG pipeline supports two vector-store backends: **ChromaDB** (`langchain-chroma`, default) and **InMemoryVectorStore** (lightweight alternative).
+The RAG pipeline supports two vector-store backends: **Qdrant Local** (`langchain-qdrant`, default) and **InMemoryVectorStore** (lightweight alternative).
 
-- **Why ChromaDB?**: Chroma provides persistent local vector storage across application restarts without requiring external server processes, Docker containers, or cloud database credentials. It integrates natively with LangChain via the official `langchain-chroma` package.
-- **ChromaDB vs. InMemoryVectorStore**:
-  - `chroma` (Default): Stores embeddings and document metadata on local disk in a configurable persistence directory (`CHROMA_PERSIST_DIRECTORY`, default `./.chroma`). Chunks and index structures survive process restarts, eliminating the need to re-extract or re-embed documents on every query run.
-  - `inmemory`: Ephemeral in-process store (`langchain_core.vectorstores.InMemoryVectorStore`). Ideal for rapid experimentation, unit tests, and environments where disk persistence is not desired.
-- **Local Persistence Layout (SQLite + HNSW Index)**:
-  - Chroma persists data locally as an embedded SQLite database (`chroma.sqlite3`) for metadata, document content, and collection catalogs, alongside binary HNSW index segment files for fast approximate nearest-neighbor vector search.
-  - *Note on Legacy Formats*: Older Chroma releases (<0.4.0) used DuckDB and Parquet files; modern Chroma (`chromadb>=1.0.0` with `langchain-chroma>=1.1.0`) uses SQLite and HNSW segment files exclusively.
-- **Automatic Persistence**:
-  - All chunk insertions, updates, and stale deletions are automatically synchronized and persisted to disk upon execution. No explicit `persist()` method is needed.
-- **Reopening an Existing Collection**:
-  - Simply instantiate the pipeline with the existing `CHROMA_PERSIST_DIRECTORY` and `CHROMA_COLLECTION_NAME`. The collection is reopened without re-embedding or recreating index structures, allowing instant similarity retrieval across application runs.
-- **Backup and Reset Cautions**:
-  - *Backup*: Before copying or backing up the persistence directory (`.chroma/`), ensure no active process or background thread is actively writing to Chroma to avoid SQLite write-ahead log (`WAL`) file inconsistencies.
-  - *Reset*: To safely reset the local vector database, stop the application and delete the persistence directory:
+- **Why Qdrant Local?**: Qdrant's local embedded mode (`QdrantClient(path=...)`) provides persistent vector storage across application restarts without requiring external server processes, Docker containers, or cloud database credentials. It integrates natively with LangChain via `langchain-qdrant` (`QdrantVectorStore`), avoids embedded Python REST server dependencies, and carries Apache-2.0 (`qdrant-client`) / MIT (`langchain-qdrant`) licensing.
+- **Qdrant Local vs. InMemoryVectorStore**:
+  - `qdrant` (Default): Stores embeddings and JSON payloads on local disk in a configurable persistence directory (`QDRANT_PERSIST_DIRECTORY`, default `./.qdrant`). Chunks and index structures survive process restarts without re-extracting or re-embedding documents on every run.
+  - `inmemory`: Ephemeral in-process store (`langchain_core.vectorstores.InMemoryVectorStore`). Ideal for rapid experimentation, unit tests, and environments where disk persistence is not needed.
+- **Single Shared Client & OS File-Lock Management**:
+  - `get_vector_store()` creates a single `QdrantClient(path=...)` instance and injects that exact instance into `QdrantVectorStore(client=client, ...)` so exclusive OS directory locks (`.lock`) never collide between collection validation and indexing.
+  - Always call `close_vector_store(vector_store)` (or `vector_store.client.close()`) when finished—especially on Windows—before reopening or deleting persistence directories.
+- **Local Qdrant Scale Scope & When to Use Server Mode**:
+  - *Embedded / Small-to-Medium Datasets*: Qdrant Local mode executes vector search in Python/NumPy over local storage and holds an exclusive single-process file lock on `QDRANT_PERSIST_DIRECTORY`. It is ideal for local notebooks, cookbooks, CLI workflows, and small-to-medium datasets (up to ~10k–50k chunks).
+  - *When to Switch to Qdrant Server / Cloud Mode*: For multi-process web backends, concurrent writers, datasets exceeding tens of thousands of vectors, or production HNSW SIMD indexing, run dedicated Qdrant Server (`qdrant>=1.16.0` via Docker or Qdrant Cloud) and initialize `QdrantClient(url=..., api_key=...)`.
+- **Reopening, Backup, and Reset Cautions**:
+  - Simply close any open client and instantiate the pipeline with the existing `QDRANT_PERSIST_DIRECTORY` and `QDRANT_COLLECTION_NAME` to reopen persisted vectors without re-embedding.
+  - *Reset*: Stop active processes using the store and delete the local directory:
     ```bash
     # Linux / macOS
-    rm -rf .chroma
+    rm -rf .qdrant
     # Windows PowerShell
-    Remove-Item -Recurse -Force .chroma
+    Remove-Item -Recurse -Force .qdrant
     ```
-- **Explicit Cosine Distance Metric & Re-indexing Incompatibility**:
-  - Multilingual E5 Small embeddings are L2-normalized dense vectors, which require cosine distance for accurate semantic ranking.
-  - New collections are configured using `collection_configuration={"hnsw": {"space": "cosine"}}` and `collection_metadata={"hnsw:space": "cosine"}`.
-  - *Immutable Metric*: Chroma's HNSW index distance metric cannot be modified after collection creation. On opening or reopening a collection, `get_vector_store()` validates the actual persisted metric. If an existing collection was created with L2 distance (e.g. Chroma default without configuration), `get_vector_store()` raises an actionable `ValueError` instructing the user to configure a new `CHROMA_COLLECTION_NAME` or delete the incompatible `.chroma` directory and re-index.
-- **Mandatory E5 Embedding Adapter for Chroma**:
-  - Chroma vector stores require an explicit LangChain `Embeddings` instance. Passing `embeddings=None` raises a descriptive `ValueError` to prevent Chroma from silently falling back to its internal `all-MiniLM-L6-v2` model.
-- **Collision-Free Source Identity & Deterministic Chunk IDs**:
-  - Chunk IDs are generated deterministically based on source identity, page number, chunk index, and SHA-256 content digest:
+- **ChromaDB Deprecation & Re-Indexing Requirement**:
+  - Prior ChromaDB (`chromadb` / `langchain-chroma`) support was removed due to upstream security advisories (CVE-2026-45829 and CVE-2026-45833).
+  - *Migration*: Existing `.chroma` SQLite collections **cannot** be opened or read directly by Qdrant. Users upgrading from prior revisions must re-index source documents into `.qdrant` (via `python examples/multilingual_rag.py` or a custom export/re-ingest script) and delete obsolete `.chroma/` folders.
+- **Explicit Cosine Distance Metric & Collection Validation**:
+  - Multilingual E5 Small embeddings are L2-normalized dense vectors, requiring Cosine distance (`Distance.COSINE`).
+  - On initialization, `get_vector_store()` verifies existing collection distance metrics via `client.get_collection()`. Opening an existing collection created with an incompatible metric (e.g. `Euclid` or `Dot`) closes the client handle cleanly and raises an actionable `ValueError` directing callers to create a new `QDRANT_COLLECTION_NAME` or reset `{persist_directory}`.
+- **Mandatory E5 Embedding Adapter**:
+  - Qdrant collections require an explicit LangChain `Embeddings` instance (`embeddings=None` raises a descriptive `ValueError`).
+- **Collision-Free Source Identity, Deterministic Chunk IDs & UUIDv5 Mapping**:
+  - Logical chunk IDs are generated deterministically based on source identity, page number, chunk index, and SHA-256 content digest:
     ```text
     {source_id}:p{page_number}:c{chunk_index}:{sha256_hash[:16]}
     ```
+  - **Qdrant Point UUIDv5 Adaptation**: Because Qdrant point IDs must be unsigned integers or RFC 4122 UUIDs, `index_documents()` deterministically converts each logical chunk ID using `generate_qdrant_point_id()` (`uuid.uuid5(uuid.NAMESPACE_DNS, chunk_id)`) as the Qdrant point ID while preserving the original string chunk ID in payload `metadata["original_chunk_id"]` and 1-indexed `metadata["chunk_id"]`.
   - **Source Identity Derivation Hierarchy**:
     1. *Explicit Source ID*: Prefers `metadata["source_id"]` if provided.
     2. *Explicit Document ID*: Prefers `metadata["document_id"]` if provided.
-    3. *Normalized Path + Full SHA-256 Digest*: When `metadata["source"]` is present, normalizes the full path and appends a 64-character full SHA-256 digest (`{basename}_{path_hash}`). This guarantees cryptographic collision resistance for files with identical basenames across different directories (e.g. `/notices/2025/doc.pdf` vs `/notices/2026/doc.pdf`) while keeping chunk IDs readable and citation provenance intact.
+    3. *Normalized Path + Full SHA-256 Digest*: When `metadata["source"]` is present, normalizes the full path and appends a 64-character full SHA-256 digest (`{basename}_{path_hash}`). This guarantees cryptographic collision resistance for files with identical basenames across different directories (e.g. `/notices/2025/doc.pdf` vs `/notices/2026/doc.pdf`) while keeping citation provenance intact.
     4. *Required Identity (No Content-Hash Fallback)*: If none of the above exists, a `ValueError` is raised. Content-only hashing is disallowed as a document identifier to prevent false collisions between unrelated unsourced documents with identical text.
     5. *Whitespace & Character Handling*: Explicit IDs (`source_id`, `document_id`) are stripped of leading and trailing whitespace, while internal spaces, punctuation, and casing are preserved without lossy character substitution (e.g. `"a b"` and `"a_b"` remain distinct).
   - *Provenance Preservation*: Original `metadata["source"]` is preserved unmodified for clean, authentic citation display.
-  - *Migration Implications (Re-indexing Required)*: Upgrading the path identity suffix to a 64-character SHA-256 digest changes derived `source_id` values and chunk IDs for existing file-path-indexed documents. Existing Chroma collections indexed with older hash lengths should be re-indexed by resetting the persistence directory (`rm -rf .chroma`) or pointing to a fresh collection name to ensure chunk IDs and stale cleanup queries remain aligned.
-- **Update Scopes & Document Lifecycle Management (ChromaDB & InMemoryVectorStore)**:
-  - Both ChromaDB and InMemoryVectorStore backends provide identical, consistent document lifecycle and update semantics:
-  - `update_mode="full_document"` (default): Treats the incoming chunks as the complete current state of that document. Upserts new chunks first, then deletes all stale chunks from all pages of that document, successfully removing old pages that no longer exist in the revised version (e.g. revising 10 pages down to 8 pages purges old pages 9 and 10).
-  - `update_mode="partial_pages"`: Scopes stale chunk cleanup strictly to the pages present in the incoming batch, preserving chunks from other pages of the same document as well as unrelated documents.
-  - *Empty-Document Safety*: Documents with empty or whitespace-only content (such as blank OCR outputs) yield zero passage chunks. `index_documents()` validates this condition before any vector-store mutation and raises an actionable `ValueError` directing users to `delete_source_documents()` if a document is meant to be decommissioned. This prevents empty OCR outputs from silently corrupting the index or leaving stale documents in an unmanaged state.
-  - *Upsert-First Safety*: New chunks are chunked, validated, normalized, and upserted into the vector store *before* any old chunks are purged. If embedding generation or upsert fails, previously valid documents remain completely preserved in the store across both backends.
-  - *Failure Diagnostic*: Stale deletion errors raise `StaleChunkCleanupError` with uncleaned IDs and diagnostics while preserving newly inserted content.
+- **Update Scopes & Document Lifecycle Management (Qdrant & InMemoryVectorStore)**:
+  - Both Qdrant Local and `InMemoryVectorStore` backends provide consistent document lifecycle and update semantics:
+  - `update_mode="full_document"` (default): Upserts new chunks first, then purges stale chunks across all pages of that document (e.g. revising 10 pages down to 8 pages purges old pages 9 and 10).
+  - `update_mode="partial_pages"`: Scopes stale chunk cleanup strictly to the pages present in the incoming batch, preserving chunks from other pages of the same document.
+  - *Empty-Document Safety*: Documents with empty or whitespace-only content (such as blank OCR outputs) yield zero passage chunks and raise an actionable `ValueError` directing users to `delete_source_documents()`.
+  - *Upsert-First Safety*: New chunks are validated, normalized, and upserted *before* stale chunks are deleted. Failures during embedding or upsert preserve prior indexed records.
+  - *Failure Diagnostic*: Stale deletion errors raise `StaleChunkCleanupError` with uncleaned IDs while preserving newly inserted content.
   - *Explicit Deletion API (`delete_source_documents`)*:
-    - When `source_id` is supplied: Strictly matches records where `metadata["source_id"] == source_id`. Never falls back to deleting records matching the raw display source. Returns `0` if the specified `source_id` does not exist. Applies identical scoping across Chroma and InMemory.
-    - When only `source` is supplied: Derives the canonical identity via `get_source_identity(metadata={"source": source})` and matches `source_id == target_sid`. Supports legacy metadata only via a safely restricted fallback that matches records lacking `source_id` entirely where `metadata["source"] == source`. Never deletes unrelated documents that happen to share a basename or display filename.
-- **Metadata Normalization & Citation Survival**: Chroma requires scalar metadata values (`str`, `int`, `float`, `bool`). The indexing pipeline normalizes complex or nested metadata (e.g. OCR layout structures or bounding boxes) into JSON strings, preventing runtime validation errors while ensuring `source`, `page` (0-indexed), and `page_number` (1-indexed) survive vector retrieval intact for verified citation mapping.
+    - When `source_id` is supplied: Strictly matches records where `metadata["source_id"] == source_id`. Never falls back to matching raw display source. Returns `0` if absent. Applies identical scoping across Qdrant (`metadata.source_id` payload filter) and `InMemoryVectorStore`.
+    - When only `source` is supplied: Derives canonical identity via `get_source_identity(metadata={"source": source})`, falling back to legacy metadata lacking `source_id` strictly when matching `metadata["source"] == source`.
+- **Metadata Normalization & Citation Survival**: `normalize_metadata()` sanitizes nested metadata structures (e.g. OCR layout blocks) into deterministic JSON strings/scalars while excluding `None` values, ensuring `source`, `page`, `page_number`, `source_id`, `chunk_id`, and `original_chunk_id` survive vector retrieval cleanly for citation validation.
 - **Selecting InMemory Backend**:
   ```bash
   export VECTOR_STORE_PROVIDER="inmemory"
   ```
-- **Avoiding Committing Local Database Files**: The Chroma persistence directory (`.chroma/` and `**/.chroma/`) is registered in `.gitignore` to prevent committing local SQLite database files or index segment artifacts to source control.
+- **Avoiding Committing Local Database Files**: The Qdrant persistence directory (`.qdrant/` and `**/.qdrant/`) is registered in `.gitignore` to prevent committing local vector store artifacts to source control.
 
 ---
 

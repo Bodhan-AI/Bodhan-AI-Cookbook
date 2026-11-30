@@ -45,11 +45,15 @@ def test_live_hindi_ocr_request(live_client: BodhanClient) -> None:
     if not pdf_path.exists():
         pytest.skip("Sample PDF not found.")
 
-    import pymupdf
+    import pypdfium2 as pdfium
+    from bodhan_langchain.ocr_loader import _render_pdf_page_png
 
-    doc = pymupdf.open(str(pdf_path))
-    png_bytes = doc[0].get_pixmap(dpi=150).tobytes("png")
-    doc.close()
+    with open(pdf_path, "rb") as pdf_stream:
+        doc = pdfium.PdfDocument(pdf_stream)
+        try:
+            png_bytes = _render_pdf_page_png(doc, 0, dpi=150)
+        finally:
+            doc.close()
 
     resp = live_client.ocr(png_bytes)
     assert resp.text
@@ -64,11 +68,15 @@ def test_live_tamil_ocr_request(live_client: BodhanClient) -> None:
     if not pdf_path.exists():
         pytest.skip("Sample PDF not found.")
 
-    import pymupdf
+    import pypdfium2 as pdfium
+    from bodhan_langchain.ocr_loader import _render_pdf_page_png
 
-    doc = pymupdf.open(str(pdf_path))
-    png_bytes = doc[0].get_pixmap(dpi=150).tobytes("png")
-    doc.close()
+    with open(pdf_path, "rb") as pdf_stream:
+        doc = pdfium.PdfDocument(pdf_stream)
+        try:
+            png_bytes = _render_pdf_page_png(doc, 0, dpi=150)
+        finally:
+            doc.close()
 
     resp = live_client.ocr(png_bytes)
     assert resp.text

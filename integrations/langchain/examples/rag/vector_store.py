@@ -1,4 +1,4 @@
-"""Vector store initialization and indexing using ChromaDB and InMemoryVectorStore with tokenizer-aware chunking."""
+"""Vector store initialization and indexing using Qdrant Local persistent storage and InMemoryVectorStore."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -57,6 +58,11 @@ def _extract_page_number(meta: dict[str, Any] | None) -> int:
             except (ValueError, TypeError):
                 pass
     return 1
+
+
+def _is_qdrant_store(vector_store: Any) -> bool:
+    """Return True if the vector store instance exposes a Qdrant client and collection_name."""
+    return hasattr(vector_store, "client") and hasattr(vector_store, "collection_name")
 
 
 def get_source_identity(
@@ -225,13 +231,12 @@ def split_documents_tokenizer_aware(
     return validated_chunks
 
 
-def normalize_metadata_for_chroma(metadata: dict[str, Any] | None) -> dict[str, str | int | float | bool]:
-    """Normalize document metadata to Chroma-supported primitive scalar types.
+def normalize_metadata(metadata: dict[str, Any] | None) -> dict[str, str | int | float | bool]:
+    """Normalize document metadata to deterministic JSON-safe primitive scalar types.
 
-    Chroma restricts metadata values to primitive scalar types: str, int, float, bool.
-    Complex types (nested dictionaries, lists) are JSON-serialized so structured
-    annotations remain retrievable without triggering runtime errors. None values
-    are safely excluded.
+    Converts nested dictionaries and lists into canonical JSON strings so vector store
+    payloads remain clean, portable, and free of non-serializable objects (e.g. Path).
+    None values are safely excluded.
     """
     if not metadata:
         return {}
@@ -282,103 +287,181 @@ def generate_chunk_id(
     return f"{src_ident}:p{page_num}:c{chunk_index}:{content_hash}"
 
 
+def generate_qdrant_point_id(chunk_id: str) -> str:
+    """Convert a deterministic string chunk ID into a reproducible UUIDv5 string for Qdrant.
+
+    Qdrant requires point IDs to be either 64-bit unsigned integers or valid RFC 4122 UUID strings.
+    Using UUIDv5 over uuid.NAMESPACE_DNS guarantees idempotent upserts across runs while keeping
+    the original string chunk ID preserved inside payload metadata['original_chunk_id'].
+    """
+    if not chunk_id or not str(chunk_id).strip():
+        raise ValueError("Cannot derive Qdrant point UUID from an empty chunk_id.")
+    return str(uuid.uuid5(uuid.NAMESPACE_DNS, str(chunk_id)))
+
+
+def close_vector_store(vector_store: VectorStore | None) -> None:
+    """Explicitly close the underlying vector store client to release local OS file locks.
+
+    Essential on Windows when reopening or removing local Qdrant persistence directories.
+    Safe no-op for InMemoryVectorStore or None.
+    """
+    if vector_store is None:
+        return
+    client = getattr(vector_store, "client", None)
+    if client is not None and hasattr(client, "close"):
+        client.close()
+
+
+def _extract_qdrant_distance_metric(collection_info: Any) -> Any:
+    """Extract the configured Qdrant distance metric from a CollectionInfo response."""
+    vectors_cfg = collection_info.config.params.vectors
+    if isinstance(vectors_cfg, dict):
+        if "" in vectors_cfg:
+            return vectors_cfg[""].distance
+        if vectors_cfg:
+            first_cfg = next(iter(vectors_cfg.values()))
+            return first_cfg.distance
+        return None
+    return getattr(vectors_cfg, "distance", None)
+
+
+def _scroll_qdrant_points(
+    client: Any,
+    collection_name: str,
+    scroll_filter: Any = None,
+    batch_size: int = 1000,
+) -> list[Any]:
+    """Retrieve all matching Qdrant points across scroll pages safely."""
+    points: list[Any] = []
+    offset: Any = None
+    while True:
+        batch, next_offset = client.scroll(
+            collection_name=collection_name,
+            scroll_filter=scroll_filter,
+            limit=batch_size,
+            offset=offset,
+            with_payload=True,
+            with_vectors=False,
+        )
+        if batch:
+            points.extend(batch)
+        if next_offset is None:
+            break
+        offset = next_offset
+    return points
+
+
 def get_vector_store(
-    provider: str = "chroma",
+    provider: str = "qdrant",
     embeddings: Embeddings | None = None,
-    persist_directory: str = "./.chroma",
+    persist_directory: str = "./.qdrant",
     collection_name: str = "bodhan_multilingual_rag",
     collection_metadata: dict[str, Any] | None = None,
     config: RAGConfig | None = None,
 ) -> VectorStore:
-    """Initialize a LangChain-compatible VectorStore instance (Chroma or InMemory).
+    """Initialize a LangChain-compatible VectorStore instance (Qdrant Local or InMemory).
+
+    Uses a single shared QdrantClient instance passed into QdrantVectorStore so file locks
+    are cleanly managed across collection checks, indexing, querying, and closing.
 
     Args:
-        provider: Vector store provider ('chroma' or 'inmemory'). Defaults to 'chroma'.
-        embeddings: Embeddings model instance (such as E5EmbeddingsAdapter). Required for Chroma.
-        persist_directory: Local storage directory for ChromaDB persistence.
-        collection_name: ChromaDB collection identifier.
-        collection_metadata: Optional ChromaDB collection metadata (defaults to cosine distance).
+        provider: Vector store provider ('qdrant' or 'inmemory'). Defaults to 'qdrant'.
+        embeddings: Embeddings model instance (such as E5EmbeddingsAdapter). Required for Qdrant.
+        persist_directory: Local storage directory for Qdrant persistence.
+        collection_name: Qdrant collection identifier.
+        collection_metadata: Optional reserved parameter for API compatibility.
         config: Optional RAGConfig object to override provider and directory settings.
 
     Returns:
-        VectorStore: Configured Chroma or InMemoryVectorStore instance.
+        VectorStore: Configured QdrantVectorStore or InMemoryVectorStore instance.
 
     Raises:
-        ImportError: When Chroma backend is requested but 'langchain-chroma' / 'chromadb' is not installed.
-        ValueError: When an unsupported provider is requested, Chroma parameters are invalid,
-                    embeddings is None for Chroma, or collection exists with an incompatible distance metric.
+        ImportError: When Qdrant backend is requested but 'langchain-qdrant' / 'qdrant-client' is missing.
+        ValueError: When 'chroma' or an unsupported provider is requested, Qdrant parameters are invalid,
+                    embeddings is None for Qdrant, or existing collection uses an incompatible distance metric.
     """
+    _ = collection_metadata
     effective_provider = config.vector_store_provider if config else provider
     effective_provider = (effective_provider or "").strip().lower()
 
     if effective_provider == "chroma":
+        raise ValueError(
+            "ChromaDB ('chroma') vector store support has been removed due to CVE-2026-45829 and CVE-2026-45833. "
+            "Please configure VECTOR_STORE_PROVIDER='qdrant' (re-indexing existing documents into Qdrant) "
+            "or VECTOR_STORE_PROVIDER='inmemory'."
+        )
+
+    if effective_provider == "qdrant":
         try:
-            from langchain_chroma import Chroma
+            from langchain_qdrant import QdrantVectorStore
+            from qdrant_client import QdrantClient
+            from qdrant_client.http.models import Distance, VectorParams
         except ImportError as exc:
             raise ImportError(
-                "ChromaDB vector store requires 'langchain-chroma' and 'chromadb'. "
-                "Install with: pip install -r requirements-rag-chroma.txt (or pip install langchain-chroma chromadb)"
+                "Qdrant vector store requires 'langchain-qdrant' and 'qdrant-client'. "
+                "Install with: pip install -r requirements-rag-qdrant.txt (or pip install langchain-qdrant qdrant-client)"
             ) from exc
 
         if embeddings is None:
             raise ValueError(
                 "An explicit LangChain Embeddings instance (such as E5EmbeddingsAdapter) "
-                "is required when using Chroma vector store. Passing embeddings=None is disallowed "
-                "to prevent Chroma from silently falling back to its default all-MiniLM-L6-v2 model."
+                "is required when using Qdrant vector store. Passing embeddings=None is disallowed "
+                "to prevent silent embedding mismatches."
             )
 
-        eff_dir = config.chroma_persist_directory if config else persist_directory
-        eff_col = config.chroma_collection_name if config else collection_name
+        eff_dir = config.qdrant_persist_directory if config else persist_directory
+        eff_col = config.qdrant_collection_name if config else collection_name
 
         if not eff_col or not str(eff_col).strip():
-            raise ValueError("CHROMA_COLLECTION_NAME cannot be empty when using Chroma vector store.")
+            raise ValueError("QDRANT_COLLECTION_NAME cannot be empty when using Qdrant vector store.")
         if not eff_dir or not str(eff_dir).strip():
-            raise ValueError("CHROMA_PERSIST_DIRECTORY cannot be empty when using Chroma vector store.")
+            raise ValueError("QDRANT_PERSIST_DIRECTORY cannot be empty when using Qdrant vector store.")
 
         eff_dir = str(eff_dir).strip()
         eff_col = str(eff_col).strip()
         os.makedirs(eff_dir, exist_ok=True)
 
-        meta = {"hnsw:space": "cosine"}
-        if collection_metadata:
-            meta.update(collection_metadata)
-
-        store = Chroma(
-            collection_name=eff_col,
-            embedding_function=embeddings,
-            persist_directory=eff_dir,
-            collection_metadata=meta,
-            collection_configuration={"hnsw": {"space": "cosine"}},
-        )
-
-        # Verify actual persisted collection distance metric
-        if hasattr(store, "_collection"):
-            col = store._collection
-            persisted_space: str | None = None
-            if hasattr(col, "configuration") and isinstance(col.configuration, dict):
-                hnsw_cfg = col.configuration.get("hnsw")
-                if isinstance(hnsw_cfg, dict):
-                    persisted_space = hnsw_cfg.get("space")
-            if not persisted_space and hasattr(col, "metadata") and isinstance(col.metadata, dict):
-                persisted_space = col.metadata.get("hnsw:space")
-
-            if persisted_space and str(persisted_space).strip().lower() != "cosine":
-                raise ValueError(
-                    f"Chroma collection {eff_col!r} exists with distance metric {persisted_space!r}, "
-                    "but Bodhan multilingual RAG requires 'cosine' distance for E5 normalized embeddings. "
-                    "Chroma does not support changing the distance metric of an existing collection. "
-                    "Please configure a new CHROMA_COLLECTION_NAME or delete the existing collection directory "
-                    f"({eff_dir!r}) and re-index your documents."
+        client = QdrantClient(path=eff_dir)
+        try:
+            if client.collection_exists(eff_col):
+                col_info = client.get_collection(eff_col)
+                persisted_dist = _extract_qdrant_distance_metric(col_info)
+                if persisted_dist is not None and persisted_dist != Distance.COSINE:
+                    dist_name = getattr(persisted_dist, "value", str(persisted_dist))
+                    raise ValueError(
+                        f"Qdrant collection {eff_col!r} exists with distance metric {dist_name!r}, "
+                        "but Bodhan multilingual RAG requires 'Cosine' distance for E5 normalized embeddings. "
+                        "Qdrant does not support altering the distance metric of an existing collection. "
+                        "Please configure a new QDRANT_COLLECTION_NAME or delete the existing collection directory "
+                        f"({eff_dir!r}) and re-index your documents."
+                    )
+            else:
+                probe_vectors = embeddings.embed_documents(["dimension_probe"])
+                if not probe_vectors or not probe_vectors[0]:
+                    raise ValueError("Embeddings model returned an empty vector during collection initialization.")
+                vector_size = len(probe_vectors[0])
+                client.create_collection(
+                    collection_name=eff_col,
+                    vectors_config=VectorParams(size=vector_size, distance=Distance.COSINE),
                 )
 
-        return store
+            return QdrantVectorStore(
+                client=client,
+                collection_name=eff_col,
+                embedding=embeddings,
+                distance=Distance.COSINE,
+                validate_collection_config=False,
+            )
+        except Exception:
+            client.close()
+            raise
 
     if effective_provider == "inmemory":
         return InMemoryVectorStore(embedding=embeddings)
 
     raise ValueError(
         f"Unsupported VECTOR_STORE_PROVIDER: {effective_provider!r}. "
-        "Supported providers are 'chroma' and 'inmemory'."
+        "Supported providers are 'qdrant' and 'inmemory'."
     )
 
 
@@ -395,40 +478,18 @@ def index_documents(
 ) -> list[Document]:
     """Chunk documents with tokenizer awareness and index into vector store with stable IDs and idempotency.
 
+    For Qdrant:
+      - Converts deterministic string chunk IDs to reproducible UUIDv5 point IDs.
+      - Preserves the original human-readable chunk ID in payload metadata['original_chunk_id'].
+
     Update Scopes:
-      - 'full_document' (default): Treats the supplied document chunks as the complete current
-        version of each document. Upserts all new chunks first, then purges all stale chunks
-        from all pages of those source documents, successfully removing old pages that no
-        longer exist in the new revision.
-      - 'partial_pages': Updates only the specific pages included in the batch. Preserves chunks
-        from other pages of the same document, purging stale chunks only from the updated pages.
-
-    Cleanup Safety:
-      1. New chunks are chunked, validated, and normalized.
-      2. New documents are upserted FIRST into the vector store.
-      3. If embedding generation or upsert fails, old documents are completely preserved.
-      4. Stale chunks are queried and deleted only after successful upsert.
-      5. Any failure during stale chunk deletion raises StaleChunkCleanupError, surfacing
-         the diagnostic and uncleaned stale IDs to the caller while preserving the newly
-         inserted content.
-
-    Args:
-        vector_store: Target LangChain VectorStore (Chroma or InMemoryVectorStore).
-        documents: Source Document objects with metadata.
-        max_chunk_tokens: Maximum tokens per chunk budget (default 480).
-        chunk_token_overlap: Token overlap between adjacent chunks (default 40).
-        tokenizer: Optional tokenizer instance.
-        chunk_size: Backward-compatibility alias for max_chunk_tokens.
-        chunk_overlap: Backward-compatibility alias for chunk_token_overlap.
-        strict: Whether to enforce strict tokenizer requirement without fallback.
-        update_mode: Update scope ('full_document' or 'partial_pages'). Defaults to 'full_document'.
-
-    Returns:
-        List of indexed Document chunks with assigned chunk_id and stable IDs.
+      - 'full_document' (default): Upserts all new chunks first, then purges stale chunks across all pages
+        of the source documents.
+      - 'partial_pages': Upserts new chunks first, purging stale chunks strictly on updated pages.
 
     Raises:
         ValueError: If documents list is empty, update_mode is invalid, no passage chunks can be
-                    generated (e.g. empty or whitespace content), or document identity cannot be derived.
+                    generated, or document identity cannot be derived.
         StaleChunkCleanupError: If stale chunk deletion fails after successful insertion.
     """
     if not documents:
@@ -485,54 +546,67 @@ def index_documents(
             content=chunk.page_content,
             source_id=src_id,
         )
+        chunk.metadata["original_chunk_id"] = cid
         chunk_ids.append(cid)
 
-    # Handle Chroma vs InMemory indexing
-    is_chroma = hasattr(vector_store, "_collection")
-    if is_chroma:
-        # 1. Normalize metadata for Chroma scalar constraints
+    is_qdrant = _is_qdrant_store(vector_store)
+    if is_qdrant:
         for chunk in chunks:
-            chunk.metadata = normalize_metadata_for_chroma(chunk.metadata)
-
-        # 2. Upsert new documents FIRST into Chroma
-        vector_store.add_documents(chunks, ids=chunk_ids)
-        backend_name = "Chroma"
+            chunk.metadata = normalize_metadata(chunk.metadata)
+        store_ids = [generate_qdrant_point_id(cid) for cid in chunk_ids]
+        # Upsert new documents FIRST into Qdrant
+        vector_store.add_documents(chunks, ids=store_ids)
+        backend_name = "Qdrant"
     else:
+        store_ids = chunk_ids
         # Upsert new documents FIRST into InMemoryVectorStore
-        vector_store.add_documents(chunks, ids=chunk_ids)
+        vector_store.add_documents(chunks, ids=store_ids)
         backend_name = "InMemoryVectorStore"
 
-    # 3. Query existing records, identify stale IDs according to update_mode, and delete
+    # 2. Query existing records, identify stale IDs according to update_mode, and delete
     source_page_map: dict[str, set[int]] = {}
     source_new_ids: dict[str, set[str]] = {}
-    for chunk, cid in zip(chunks, chunk_ids, strict=True):
+    for chunk, sid_id in zip(chunks, store_ids, strict=True):
         sid = str(chunk.metadata.get("source_id", ""))
         if not sid:
             continue
         pg = _extract_page_number(chunk.metadata)
         source_page_map.setdefault(sid, set()).add(pg)
-        source_new_ids.setdefault(sid, set()).add(cid)
+        source_new_ids.setdefault(sid, set()).add(sid_id)
 
     all_stale_ids: list[str] = []
-    if is_chroma:
+    if is_qdrant:
+        from qdrant_client.http import models as qmodels
+
+        metadata_key = getattr(vector_store, "metadata_payload_key", "metadata")
+        client = vector_store.client
+        collection_name = vector_store.collection_name
+
         for sid, updated_pages in source_page_map.items():
             new_ids = source_new_ids[sid]
             try:
-                existing = vector_store._collection.get(
-                    where={"source_id": sid},
-                    include=["metadatas"],
+                existing_points = _scroll_qdrant_points(
+                    client,
+                    collection_name,
+                    scroll_filter=qmodels.Filter(
+                        must=[
+                            qmodels.FieldCondition(
+                                key=f"{metadata_key}.source_id",
+                                match=qmodels.MatchValue(value=sid),
+                            )
+                        ]
+                    ),
                 )
-                existing_ids = existing.get("ids") or []
-                existing_metas = existing.get("metadatas") or []
-                for eid, emeta in zip(existing_ids, existing_metas, strict=False):
+                for pt in existing_points:
+                    eid = str(pt.id)
                     if eid in new_ids:
                         continue
+                    payload = pt.payload if isinstance(pt.payload, dict) else {}
+                    emeta = payload.get(metadata_key)
                     if mode == "full_document":
-                        # In full_document mode, any old chunk for this source is stale
                         all_stale_ids.append(eid)
                     else:
-                        # In partial_pages mode, only stale chunks on updated pages are purged
-                        if emeta and isinstance(emeta, dict):
+                        if isinstance(emeta, dict):
                             epg = _extract_page_number(emeta)
                             if epg in updated_pages:
                                 all_stale_ids.append(eid)
@@ -540,16 +614,18 @@ def index_documents(
                             all_stale_ids.append(eid)
             except Exception as exc:
                 raise StaleChunkCleanupError(
-                    f"Failed to query existing records for source_id {sid!r} during stale chunk cleanup: {exc}",
+                    f"Failed to query existing Qdrant records for source_id {sid!r} during stale chunk cleanup: {exc}",
                     stale_ids=[],
                 ) from exc
 
         if all_stale_ids:
             try:
-                vector_store._collection.delete(ids=all_stale_ids)
+                deleted_ok = vector_store.delete(ids=all_stale_ids)
+                if deleted_ok is False:
+                    raise RuntimeError("Qdrant delete() returned False.")
             except Exception as exc:
                 raise StaleChunkCleanupError(
-                    f"Failed to delete {len(all_stale_ids)} stale chunk(s) after successful document upsert: {exc}",
+                    f"Failed to delete {len(all_stale_ids)} stale chunk(s) after successful document upsert in Qdrant: {exc}",
                     stale_ids=all_stale_ids,
                 ) from exc
     elif hasattr(vector_store, "store") and isinstance(vector_store.store, dict):
@@ -563,10 +639,8 @@ def index_documents(
                     if eid in new_ids:
                         continue
                     if mode == "full_document":
-                        # In full_document mode, any old chunk for this source is stale
                         all_stale_ids.append(eid)
                     else:
-                        # In partial_pages mode, only stale chunks on updated pages are purged
                         epg = _extract_page_number(meta)
                         if epg in updated_pages:
                             all_stale_ids.append(eid)
@@ -606,25 +680,13 @@ def delete_source_documents(
     Scoping Rules:
       - When explicit 'source_id' is supplied:
         Matches strictly on 'source_id'. Never falls back to deleting records matching display 'source'.
-        Returns 0 when the supplied identity does not exist. Applies the exact same scoping to Chroma
+        Returns 0 when the supplied identity does not exist. Applies identical scoping to Qdrant
         and InMemory backends.
       - When only 'source' is supplied:
         Derives canonical identity via get_source_identity(metadata={"source": source}).
         Matches records where metadata['source_id'] == target_sid.
-        Falls back to legacy metadata matching only if no records match target_sid, and strictly restricts
-        deletion to legacy records that completely lack 'source_id' and match metadata['source'] == source.
-        Never deletes unrelated records that share a display filename.
-
-    Args:
-        vector_store: Target LangChain VectorStore (Chroma or InMemoryVectorStore).
-        source_id: Explicit source identifier.
-        source: Source file path or URI (used to derive source_id if source_id is not provided).
-
-    Returns:
-        int: Number of deleted chunk records.
-
-    Raises:
-        ValueError: If neither source_id nor source is provided.
+        Falls back to legacy metadata matching only if no records match target_sid, strictly matching
+        records lacking 'source_id' where metadata['source'] == source.
     """
     explicit_sid = str(source_id).strip() if source_id is not None and str(source_id).strip() else None
     raw_source = str(source).strip() if source is not None and str(source).strip() else None
@@ -639,29 +701,49 @@ def delete_source_documents(
         target_sid = get_source_identity(metadata={"source": raw_source})
         allow_legacy_fallback = True
 
-    is_chroma = hasattr(vector_store, "_collection")
-    if is_chroma:
-        existing = vector_store._collection.get(
-            where={"source_id": target_sid},
-            include=["metadatas"],
+    if _is_qdrant_store(vector_store):
+        from qdrant_client.http import models as qmodels
+
+        metadata_key = getattr(vector_store, "metadata_payload_key", "metadata")
+        client = vector_store.client
+        collection_name = vector_store.collection_name
+
+        matched = _scroll_qdrant_points(
+            client,
+            collection_name,
+            scroll_filter=qmodels.Filter(
+                must=[
+                    qmodels.FieldCondition(
+                        key=f"{metadata_key}.source_id",
+                        match=qmodels.MatchValue(value=target_sid),
+                    )
+                ]
+            ),
         )
-        ids_to_delete = existing.get("ids") or []
+        ids_to_delete = [str(pt.id) for pt in matched]
 
         # Fallback check strictly for legacy records lacking source_id
         if not ids_to_delete and allow_legacy_fallback and raw_source:
-            legacy = vector_store._collection.get(
-                where={"source": raw_source},
-                include=["metadatas"],
+            legacy = _scroll_qdrant_points(
+                client,
+                collection_name,
+                scroll_filter=qmodels.Filter(
+                    must=[
+                        qmodels.FieldCondition(
+                            key=f"{metadata_key}.source",
+                            match=qmodels.MatchValue(value=raw_source),
+                        )
+                    ]
+                ),
             )
-            leg_ids = legacy.get("ids") or []
-            leg_metas = legacy.get("metadatas") or []
-            ids_to_delete = [
-                eid for eid, emeta in zip(leg_ids, leg_metas, strict=False)
-                if not (emeta and isinstance(emeta, dict) and emeta.get("source_id"))
-            ]
+            for pt in legacy:
+                payload = pt.payload if isinstance(pt.payload, dict) else {}
+                emeta = payload.get(metadata_key)
+                if not (isinstance(emeta, dict) and emeta.get("source_id")):
+                    ids_to_delete.append(str(pt.id))
 
         if ids_to_delete:
-            vector_store._collection.delete(ids=ids_to_delete)
+            vector_store.delete(ids=ids_to_delete)
         return len(ids_to_delete)
 
     # InMemoryVectorStore support
@@ -694,7 +776,7 @@ def create_vector_store(
     documents: list[Document],
     embeddings: Embeddings,
     provider: str | None = None,
-    persist_directory: str = "./.chroma",
+    persist_directory: str = "./.qdrant",
     collection_name: str = "bodhan_multilingual_rag",
     max_chunk_tokens: int = DEFAULT_MAX_CHUNK_TOKENS,
     chunk_token_overlap: int = DEFAULT_CHUNK_TOKEN_OVERLAP,
@@ -708,7 +790,7 @@ def create_vector_store(
     """Create a vector store and index documents with tokenizer awareness.
 
     Maintains backwards compatibility for existing callers and test suites while
-    supporting ChromaDB local persistence and InMemory backends.
+    supporting Qdrant Local persistence and InMemory backends.
     """
     if not documents:
         raise ValueError("Cannot create vector store from empty document list.")

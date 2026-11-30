@@ -6,4 +6,4 @@ __pycache__/
 *$py.class
 outputs/
 .ipynb_checkpoints/
-.chroma/
+.qdrant/
