@@ -6,7 +6,7 @@ Ask a question in English, Hindi or Telugu and get a written answer plus charts,
 **Languages shown:** English, Hindi, Telugu
 **Format:** Streamlit app
 
-Demo video: <ADD LINK (YouTube / Google Drive)>
+Demo video: [Watch on Google Drive](https://drive.google.com/file/d/17TSyvJ8NY7R_c5ZUcl-HeLwcujo422Xq/view?usp=sharing)
 
 ## What it does
 
