@@ -44,6 +44,9 @@ name = "which_clips_are_telugu"
 task = "Which of these clips are in Telugu? Give me their English text."
 files = ["sample_data/clips"]
 expect_status = "success"
+# Words from the two Telugu clips' English (scripts/make_demo_inputs.py). The planner never sees them, so an
+# answer it wrote itself instead of delivering the translations fails here.
+expect_text = ["bus", "library"]
 max_cost_inr = 2
 max_seconds = 300
 

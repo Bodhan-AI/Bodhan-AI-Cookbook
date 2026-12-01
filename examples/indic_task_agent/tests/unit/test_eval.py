@@ -57,6 +57,18 @@ def test_scoring():
     ]
 
 
+def test_expected_words_are_read_from_the_delivered_text(tmp_path):
+    # A live run once "answered" with English the planner made up; only the real translations contain these words.
+    (tmp_path / "artifacts").mkdir()
+    (tmp_path / "artifacts" / "answer.md").write_text("Clip 1: Hello, how are you? The bus...\n")
+    answer = report(deliverables=[{"path": "artifacts/answer.md", "language": "en", "verification": "pass"}])
+    assert score({"expect_text": ["bus", "library"]}, answer, 1, tmp_path) == [
+        "the deliverables do not contain library"
+    ]
+    assert score({"expect_text": ["BUS"]}, answer, 1, tmp_path) == []
+    assert score({"expect_text": ["bus"]}, answer, 1) == ["the deliverables do not contain bus"]  # nothing to read
+
+
 def test_rerun_failed_keeps_passing_tasks_and_reruns_the_rest_in_place(tmp_path, monkeypatch):
     suite = tmp_path / "tasks.toml"
     suite.write_text(

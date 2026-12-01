@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -58,7 +59,10 @@ SCHEMAS = [
     ),
     function_schema(
         "write_text",
-        "Write a short English text file yourself (e.g. a note or an answer that needs no file content).",
+        "Write a short English note yourself, from the task and tool metadata only (e.g. which files are in which "
+        "language). You never see file contents, so never write what a file says: no transcripts, translations, "
+        "summaries or quotes (quoted passages that are not in the task are refused). A deliverable the plan makes "
+        "from input files cannot be made of your text alone.",
         {
             "type": "object",
             "properties": {"content": _STR, "output_name": _STR, "format": {"type": "string", "enum": ["txt", "md"]}},
@@ -68,7 +72,9 @@ SCHEMAS = [
     function_schema(
         "assemble_document",
         "Build one Markdown file from sections. Each section has an English heading plus either the path of a "
-        "file produced in this run (copied in verbatim by code) or short English text of yours.",
+        "file produced in this run or an input file (copied in verbatim by code), or short English text of yours "
+        "that states no file content. This is how file content (e.g. each file's translation under its name) "
+        "reaches a deliverable.",
         {
             "type": "object",
             "properties": {
@@ -120,6 +126,41 @@ NAMES = {s["function"]["name"] for s in SCHEMAS}
 
 def _err(code: str, message: str, hint: str | None = None) -> dict[str, Any]:
     return {"error": {"code": code, "message": message, "hint": hint, "retryable": False}}
+
+
+QUOTE = re.compile(r"\"([^\"\n]+)\"|“([^”\n]+)”")
+FILE_CONTENT_HINT = (
+    "Put a file's own text in the deliverable with assemble_document (a section with its path is copied in "
+    "verbatim), or write English from English sources with compose_text."
+)
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", text.lower())
+
+
+def unseen_quotes(text: str, seen: str) -> list[str]:
+    """Quoted passages of four or more words that are not in `seen` (what the planner was shown, i.e. the task).
+
+    The planner never sees file contents, so a quotation it writes is either the user's own words or invented.
+    """
+    known = f" {' '.join(_words(seen))} "
+    quotes = []
+    for m in QUOTE.finditer(text):
+        quoted = m.group(1) or m.group(2)
+        words = _words(quoted)
+        if len(words) >= 4 and f" {' '.join(words)} " not in known:
+            quotes.append(quoted.strip())
+    return quotes
+
+
+def _unseen(quotes: list[str]) -> dict[str, Any]:
+    shown = "; ".join(f'"{q[:80]}"' for q in quotes)
+    return _err(
+        "UNSEEN_TEXT",
+        f"You quote text you were never shown ({shown}). You do not see file contents, so it would be invented.",
+        FILE_CONTENT_HINT,
+    )
 
 
 def indic_share(text: str) -> float:
@@ -288,6 +329,8 @@ class LocalTools:
         content = str(args.get("content") or "").strip()
         if not content:
             return _err("EMPTY_INPUT", "content is empty.")
+        if quotes := unseen_quotes(content, self.config.task):
+            return _unseen(quotes)
         suffix = ".md" if args.get("format") == "md" else ".txt"
         path = self._write(str(args.get("output_name") or "note"), suffix, content + "\n")
         self.state.add_artifact(
@@ -307,9 +350,14 @@ class LocalTools:
         return {"path": str(path), "words": word_count(content)}
 
     async def _assemble_document(self, args: dict[str, Any], step: int) -> dict[str, Any]:
+        sections = [s for s in args.get("sections") or [] if isinstance(s, dict)]
+        own = [str(args.get("title") or "")] + [f"{s.get('heading', '')}\n{s.get('text', '')}" for s in sections]
+        if quotes := unseen_quotes("\n".join(own), self.config.task):
+            return _unseen(quotes)
         parts = [f"# {args.get('title') or 'Result'}"]
         used: list[Artifact] = []
-        for section in args.get("sections") or []:
+        copied = 0  # sections whose content comes from an input or a tool, not from the planner's own text
+        for section in sections:
             parts.append(f"## {section.get('heading', '')}")
             if section.get("path"):
                 path = self._resolve(section["path"])
@@ -320,6 +368,8 @@ class LocalTools:
                     return _err("NOT_AN_ARTIFACT", f"{path.name} was not produced in this run.")
                 if art:
                     used.append(art)
+                if art is None or art.verification != "authored":
+                    copied += 1
                 if art and art.mime.startswith("audio/"):
                     note = " (AI-generated speech)" if art.ai_generated else ""
                     parts.append(f"Audio: `{path.name}`{note}")
@@ -329,7 +379,9 @@ class LocalTools:
             if section.get("text"):
                 parts.append(str(section["text"]).strip())
         path = self._write(str(args.get("output_name") or "document"), ".md", "\n\n".join(parts) + "\n")
-        worst = min((a.verification for a in used), key=lambda v: RANK.get(v, 1), default="authored")
+        checked = [a for a in used if a.verification != "authored"]
+        worst = min((a.verification for a in checked), key=lambda v: RANK.get(v, 1), default="pass")
+        verification = ("pass" if worst == "composed" else worst) if copied else "authored"
         languages = sorted({a.language for a in used if a.language})
         self.state.add_artifact(
             Artifact(
@@ -339,17 +391,19 @@ class LocalTools:
                 bytes=path.stat().st_size,
                 tool="assemble_document",
                 step=step,
-                verification="pass" if worst in ("composed", "authored") else worst,
-                checks=f"assembled from {len(used)} verified file(s)",
+                verification=verification,
+                checks=f"assembled from {len(checked)} verified file(s)" if copied else "only text the agent wrote",
                 language=languages[0] if len(languages) == 1 else None,
                 bodhan=all(a.bodhan for a in used),
             )
         )
-        return {"path": str(path), "sections": len(args.get("sections") or []), "verification": worst}
+        return {"path": str(path), "sections": len(sections), "verification": verification}
 
     # -- the verification gate -----------------------------------------------------------
 
     def _matches(self, d: Deliverable, art: Artifact) -> bool:
+        if d.sources and art.verification == "authored":
+            return False  # made from input files, so it needs their content, never only the planner's own text
         if d.kind == "audio":
             return art.mime.startswith("audio/")
         if d.kind == "subtitles":
@@ -375,6 +429,13 @@ class LocalTools:
                 problems.append(f"{art.name} failed verification ({art.checks}); do not deliver it.")
                 continue
             d = plan.get(str(item.get("deliverable_id") or ""))
+            if art.verification == "authored" and (d.sources if d else plan and all(p.sources for p in plan.values())):
+                problems.append(
+                    f"{art.name} holds only text you wrote, but {d.id if d else 'every planned deliverable'} is made "
+                    f"from input files whose contents you never see, so that text cannot stand in for them. "
+                    + FILE_CONTENT_HINT
+                )
+                continue
             if d and not self._matches(d, art):
                 problems.append(f"{art.name} is not a {d.kind} file, so it cannot be deliverable {d.id}.")
                 continue
@@ -397,6 +458,8 @@ class LocalTools:
                         continue
                     notes.append(message)
             accepted.append((item, art))
+        if quotes := unseen_quotes(str(args.get("summary") or ""), self.config.task):
+            problems.append(_unseen(quotes)["error"]["message"] + " Say what was done instead.")
         if status == "success" and plan:
             covered = {str(i.get("deliverable_id")) for i, _ in accepted}
             for d in plan.values():

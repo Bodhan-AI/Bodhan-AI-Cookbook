@@ -2,7 +2,7 @@
 
 Each task runs the real CLI in a subprocess, in a fresh `<out>/<timestamp>/<task>/` directory (so costs are cold and
 no report is stale), then its report.json is checked against the task's expectations: final status, deliverable
-types and languages, spending, latency and safety flags. A run cut short (a step or time limit, an LLM outage) never
+types and languages, words the delivered text must contain, spending, latency and safety flags. A run cut short (a step or time limit, an LLM outage) never
 passes, even for a task that should fail. `--rerun-failed <run dir>` re-scores an earlier run and re-runs, in place,
 only the tasks that fail now.
 """
@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 PUBLISHED = ("result.md", "report.json", "trace.jsonl")
+TEXT_SUFFIXES = (".txt", ".md", ".srt", ".vtt", ".json")
 
 
 def run_task(task: dict[str, Any], out: Path) -> tuple[dict[str, Any] | None, float, str]:
@@ -40,8 +41,10 @@ def _report(task_dir: Path) -> dict[str, Any] | None:
     return json.loads(report_file.read_text()) if report_file.exists() else None
 
 
-def score(task: dict[str, Any], report: dict[str, Any] | None, seconds: float) -> list[str]:
-    """Reasons the task failed its expectations (empty: passed)."""
+def score(
+    task: dict[str, Any], report: dict[str, Any] | None, seconds: float, task_dir: Path | None = None
+) -> list[str]:
+    """Reasons the task failed its expectations (empty: passed). `task_dir` holds the delivered files."""
     if report is None:
         return ["no report.json was written"]
     problems = []
@@ -65,14 +68,22 @@ def score(task: dict[str, Any], report: dict[str, Any] | None, seconds: float) -
         problems.append("spent more than --max-cost-inr")
     if task.get("expect_content_flags") and not report["content_flags"]:
         problems.append("instruction-like input text was not reported")
+    if words := task.get("expect_text"):  # content the planner never sees: only real tool output can contain it
+        files = [task_dir / d["path"] for d in report["deliverables"]] if task_dir else []
+        files = [f for f in files if f.suffix in TEXT_SUFFIXES and f.is_file()]
+        text = " ".join(f.read_text(encoding="utf-8", errors="ignore") for f in files).lower()
+        if missing := [w for w in words if w.lower() not in text]:
+            problems.append("the deliverables do not contain " + ", ".join(missing))
     if seconds > float(task.get("max_seconds", 300)):
         problems.append(f"took {seconds:.0f} s (target {task.get('max_seconds')} s)")
     return problems
 
 
-def row(task: dict[str, Any], report: dict[str, Any] | None, seconds: float, log: str = "") -> dict[str, Any]:
+def row(
+    task: dict[str, Any], report: dict[str, Any] | None, seconds: float, log: str = "", task_dir: Path | None = None
+) -> dict[str, Any]:
     """The task's line in the summary: its result, scored against its expectations."""
-    problems = score(task, report, seconds)
+    problems = score(task, report, seconds, task_dir)
     llm = (report or {}).get("llm") or {}
     return {
         "name": task["name"],
@@ -133,14 +144,14 @@ def main(argv: list[str] | None = None) -> int:
     for task in tasks:
         task_dir = out / task["name"]
         before = earlier.get(task["name"])
-        if before and (kept := row(task, _report(task_dir), before["seconds"]))["passed"]:
+        if before and (kept := row(task, _report(task_dir), before["seconds"], task_dir=task_dir))["passed"]:
             rows.append(kept | {"rerun": before.get("rerun", False)})
             print(f"KEPT  {task['name']:<36} {kept['status']:<8} ₹{kept['cost_inr']:>5.2f}  (passes as recorded)")
             continue
         if args.rerun_failed:
             shutil.rmtree(task_dir, ignore_errors=True)  # start clean, so nothing stale is reported
         report, seconds, log = run_task(task, task_dir)
-        rows.append(row(task, report, seconds, log) | {"rerun": bool(args.rerun_failed)})
+        rows.append(row(task, report, seconds, log, task_dir) | {"rerun": bool(args.rerun_failed)})
         problems = rows[-1]["problems"]
         mark = "PASS" if not problems else "FAIL"
         cost = f"₹{rows[-1]['cost_inr']:.2f}" if report else "-"

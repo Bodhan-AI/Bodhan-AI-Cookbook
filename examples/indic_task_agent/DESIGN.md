@@ -69,7 +69,10 @@ flowchart TD
    trace.
 4. **Finish.** `finish` passes through a verification gate. Each listed file must come from a tool in this run,
    must not have failed verification, must be the right kind for its deliverable, and Indian-language
-   deliverables must come from a Bodhan model. A success must cover every planned deliverable. Audio more than 25 % off its requested
+   deliverables must come from a Bodhan model. A deliverable the plan makes from input files cannot be text the
+   planner wrote itself (`write_text`, or `assemble_document` with no file section): the planner never sees their
+   content, so that text could only be invented. A live run did exactly that on 2 December, "giving the English
+   text" of two Telugu clips with sentences of its own; a regression test now replays it. A success must cover every planned deliverable. Audio more than 25 % off its requested
    length is sent back once to be redone, and is reported as an issue if delivered anyway. Refusals go back to
    the planner with reasons. Only gated files are
    copied to `artifacts/`.
@@ -146,7 +149,7 @@ A later re-check (`verify_speech`, `verify_translation`) can lower an output's s
 
 | Use | What it sees | What it may produce |
 | --- | --- | --- |
-| Planner (tool calling) | The task, input metadata, tool results with content withheld | Tool calls and English summaries; Indian-script words only if the user typed them |
+| Planner (tool calling) | The task, input metadata, tool results with content withheld | Tool calls, English summaries and notes from metadata, never what a file says (a quoted passage it was not shown is refused); Indian-script words only if the user typed them |
 | Writer (`compose_text`) | English source files, as data | English text written to a file; its output is rejected if it contains any Indian script |
 | Classifier (`classify_texts`) | One English text, as data | One label from the planner's list |
 

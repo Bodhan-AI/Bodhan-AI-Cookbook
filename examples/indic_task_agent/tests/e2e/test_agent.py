@@ -383,6 +383,63 @@ async def test_finish_refuses_files_no_tool_produced(tmp_path: Path):
     assert report["status"] == "failed" and report["deliverables"] == []
 
 
+async def test_the_planners_own_text_never_stands_in_for_file_content(tmp_path: Path):
+    """A live run "answered" with English it made up for a clip: the planner never sees content, so code refuses."""
+    inputs = tmp_path / "clips"
+    inputs.mkdir()
+    for i, (name, freq) in enumerate([("a.wav", 330), ("b.wav", 220)]):  # the fake hears 330 Hz as Telugu
+        speech_like_wav(inputs / name, [(3.0 + 0.4 * i, freq)])
+    made_up = "Hello, how are you? Welcome to our service."
+    seen: dict[str, str] = {}
+
+    def recipe(c: Conversation):
+        if c.turn == 0:
+            d1 = {"id": "d1", "kind": "answer", "language": "en", "sources": c.inputs, "description": "In English"}
+            return [plan(d1)] + [("transcribe_audio", {"path": p}) for p in c.inputs]
+        if c.turn == 1:
+            telugu = next(r for r in c.results("transcribe_audio") if r["language"]["code"] == "te")
+            return [("translate_text", {"target_language": "en", "text_path": telugu["transcript_path"]})]
+        if c.turn == 2:  # what the live run did: present text it was never shown
+            return [("write_text", {"content": f'a.wav is in Telugu. It says: "{made_up}"', "output_name": "answer"})]
+        if c.turn == 3:
+            assert c.last("write_text")["error"]["code"] == "UNSEEN_TEXT"
+            return [("write_text", {"content": f"a.wav is in Telugu. It says: {made_up}", "output_name": "answer"})]
+        if c.turn == 4:
+            note = {"path": c.last("write_text")["path"], "deliverable_id": "d1"}
+            return [("finish", {"status": "success", "summary": "Found it.", "deliverables": [note]})]
+        if c.turn == 5:
+            refusal = c.last("finish")
+            assert refusal["accepted"] is False and "assemble_document" in " ".join(refusal["problems"])
+            mine = [{"heading": "a.wav", "text": "It is in Telugu."}]
+            return [("assemble_document", {"title": "Telugu clips", "output_name": "mine", "sections": mine})]
+        if c.turn == 6:
+            assert c.last("assemble_document")["verification"] == "authored"  # no file content in it
+            seen["translation"] = c.last("translate_text")["translation_path"]
+            sections = [{"heading": "a.wav is in Telugu", "path": seen["translation"]}]
+            return [("assemble_document", {"title": "Telugu clips", "output_name": "answer", "sections": sections})]
+        answer = {"path": c.last("assemble_document")["path"], "deliverable_id": "d1"}
+        return [("finish", {"status": "success", "summary": "a.wav is in Telugu.", "deliverables": [answer]})]
+
+    report, _, _, config = await run(
+        tmp_path, "Which of these clips are in Telugu? Give me their English text.", recipe, [inputs]
+    )
+    assert report["status"] == "success"
+    [answer] = report["deliverables"]
+    text = (config.out / answer["path"]).read_text()
+    assert Path(seen["translation"]).read_text().strip() in text and made_up not in text
+    assert answer["verification"] == "pass"
+
+
+async def test_quotes_the_planner_was_never_shown_are_caught():
+    from bodhan_agent.local_tools import unseen_quotes
+
+    task = 'Translate "the market opens at eight" into Hindi.'
+    assert unseen_quotes('Done: "the market opens at eight".', task) == []  # the user's own words
+    assert unseen_quotes('Clip 1 says "hello, how are you today".', task) == ["hello, how are you today"]
+    assert unseen_quotes("“Welcome to our service, friends”", task) == ["Welcome to our service, friends"]
+    assert unseen_quotes('Files "a.wav" and "b.wav" are Telugu.', task) == []  # short quotes are names
+
+
 async def test_step_limit_ends_the_run_honestly(tmp_path: Path):
     def recipe(c: Conversation):
         return [("list_capabilities", {})]
