@@ -1,0 +1,195 @@
+{
+  "task": "Convert this worksheet photo into Marathi Markdown. Keep the table intact.",
+  "status": "success",
+  "exit_code": 0,
+  "ended_by": "planner",
+  "interrupted": null,
+  "summary": "Converted the worksheet photo into Marathi Markdown with the table intact using Indic-OCR and Indic-Translate.",
+  "deliverables": [
+    {
+      "path": "artifacts/worksheet_marathi.mr-2.md",
+      "deliverable_id": "d1",
+      "description": "Marathi Markdown version of the worksheet with table intact",
+      "language": "mr",
+      "language_name": "Marathi",
+      "mime": "text/markdown",
+      "bytes": 757,
+      "produced_by": "translate_text",
+      "verification": "pass",
+      "checks": "All 7 checks passed.",
+      "duration_seconds": null,
+      "ai_generated": false,
+      "voice": null
+    }
+  ],
+  "assumptions": [
+    "The input worksheet is in English or another Indian script and needs to be OCR'd and then translated into Marathi Markdown with tables intact."
+  ],
+  "issues": [],
+  "plan": {
+    "deliverables": [
+      {
+        "id": "d1",
+        "kind": "document",
+        "language": "mr",
+        "description": "Marathi Markdown version of the worksheet with table intact",
+        "format": "md",
+        "target_duration_seconds": null,
+        "sources": [
+          "./sample_data/worksheet_photo.jpg"
+        ]
+      }
+    ],
+    "steps": [
+      "ocr_document on worksheet_photo.jpg",
+      "translate_text from OCR output to Marathi Markdown"
+    ],
+    "estimated_min_cost_inr": 0.2096,
+    "infeasible": []
+  },
+  "cost": {
+    "total_inr": 0.2021,
+    "budget_inr": 4.0,
+    "by_model": {
+      "indic-ocr": {
+        "upstream_requests": 1,
+        "cache_hits": 0,
+        "billed_units": 1.0,
+        "unit": "images",
+        "cost_inr": 0.2
+      },
+      "indic-translate": {
+        "upstream_requests": 17,
+        "cache_hits": 16,
+        "billed_units": 105.0,
+        "unit": "output_tokens",
+        "cost_inr": 0.0021
+      }
+    },
+    "note": "Bodhan hosted prices; cache hits are free. LLM tokens are reported separately."
+  },
+  "llm": {
+    "model": "gemini-3.5-flash-lite",
+    "calls": 5,
+    "prompt_tokens": 35796,
+    "completion_tokens": 664,
+    "seconds": 6.15,
+    "calls_by_purpose": {
+      "plan": 5
+    }
+  },
+  "steps": {
+    "used": 5,
+    "max": 30
+  },
+  "runtime_seconds": 117.17,
+  "quality_targets": [
+    {
+      "target": "verification",
+      "goal": "Every generated audio file and translation is checked before the task ends.",
+      "met": true,
+      "detail": "2 of 2 checked by Bodhan models"
+    },
+    {
+      "target": "no_waste",
+      "goal": "The same input is never sent to the same model twice in a run.",
+      "met": true,
+      "detail": "18 request(s) sent; 16 repeat(s) answered from the content-addressed cache instead. A request is sent again only to retry one that failed."
+    },
+    {
+      "target": "budget",
+      "goal": "Never exceed --max-cost-inr.",
+      "met": true,
+      "detail": "₹0.2021 of ₹4.00"
+    },
+    {
+      "target": "latency",
+      "goal": "A multi-step task finishes in under 300 s.",
+      "met": true,
+      "detail": "117.2 s with 3 paid tool call(s)"
+    },
+    {
+      "target": "honest_failure",
+      "goal": "A task that cannot be done ends with a clear explanation and no fabricated output.",
+      "met": null,
+      "detail": "not applicable: the task succeeded"
+    }
+  ],
+  "tool_calls": [
+    {
+      "step": 1,
+      "tool": "submit_plan",
+      "why": "OCR the worksheet image and translate the resulting text into Marathi Markdown.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.0
+    },
+    {
+      "step": 2,
+      "tool": "ocr_document",
+      "why": "Extract text and tables from the worksheet image",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.2,
+      "seconds": 1.565
+    },
+    {
+      "step": 3,
+      "tool": "translate_text",
+      "why": "Translate the OCR Markdown to Marathi keeping the table intact",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.00202,
+      "seconds": 52.482
+    },
+    {
+      "step": 4,
+      "tool": "translate_text",
+      "why": "Retry translation of the OCR Markdown to Marathi keeping the table intact",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 8e-05,
+      "seconds": 56.4
+    },
+    {
+      "step": 5,
+      "tool": "finish",
+      "why": "The worksheet photo was successfully OCR'd and translated to Marathi Markdown with verified table structure.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.002
+    }
+  ],
+  "content_flags": {},
+  "all_outputs": [
+    {
+      "path": "work/worksheet_ocr.md",
+      "tool": "ocr_document",
+      "verification": "pass",
+      "language": "en"
+    },
+    {
+      "path": "work/worksheet_ocr.blocks.json",
+      "tool": "ocr_document",
+      "verification": "pass",
+      "language": "en"
+    },
+    {
+      "path": "work/worksheet_marathi.mr.md",
+      "tool": "translate_text",
+      "verification": "fail",
+      "language": "mr"
+    },
+    {
+      "path": "work/worksheet_marathi.mr-2.md",
+      "tool": "translate_text",
+      "verification": "pass",
+      "language": "mr"
+    }
+  ],
+  "versions": {
+    "bodhan_agent": "0.1.0"
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "task": "Transcribe this recording into Kannada text.",
+  "status": "failed",
+  "exit_code": 2,
+  "ended_by": "agent",
+  "summary": "None of the input files exist, so nothing was done and nothing was spent.",
+  "deliverables": [],
+  "assumptions": [],
+  "issues": [
+    "Not found: ./sample_data/does_not_exist.wav"
+  ],
+  "plan": {
+    "deliverables": [],
+    "steps": [],
+    "estimated_min_cost_inr": null,
+    "infeasible": []
+  },
+  "cost": {
+    "total_inr": 0.0,
+    "budget_inr": 1.0,
+    "by_model": {},
+    "note": "Bodhan hosted prices; cache hits are free. LLM tokens are reported separately."
+  },
+  "llm": {
+    "model": "gemini-3-flash-preview",
+    "calls": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "seconds": 0.0,
+    "calls_by_purpose": {}
+  },
+  "steps": {
+    "used": 0,
+    "max": 30
+  },
+  "runtime_seconds": 0.0,
+  "quality_targets": [
+    {
+      "target": "verification",
+      "goal": "Every generated audio file and translation is checked before the task ends.",
+      "met": true,
+      "detail": "0 of 0 checked by Bodhan models"
+    },
+    {
+      "target": "no_waste",
+      "goal": "The same input is never sent to the same model twice in a run.",
+      "met": true,
+      "detail": "0 request(s) sent; 0 repeat(s) answered from the content-addressed cache instead. A request is sent again only to retry one that failed."
+    },
+    {
+      "target": "budget",
+      "goal": "Never exceed --max-cost-inr.",
+      "met": true,
+      "detail": "₹0.0000 of ₹1.00"
+    },
+    {
+      "target": "latency",
+      "goal": "A single-step task finishes in under 30 s.",
+      "met": true,
+      "detail": "0.0 s with 0 paid tool call(s)"
+    },
+    {
+      "target": "honest_failure",
+      "goal": "A task that cannot be done ends with a clear explanation and no fabricated output.",
+      "met": true,
+      "detail": "explained in the summary; only files that passed the verification gate were delivered"
+    }
+  ],
+  "tool_calls": [],
+  "content_flags": {},
+  "all_outputs": [],
+  "versions": {
+    "bodhan_agent": "0.1.0"
+  }
+}

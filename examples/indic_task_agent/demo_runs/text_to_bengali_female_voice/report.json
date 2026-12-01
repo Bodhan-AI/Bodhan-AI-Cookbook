@@ -1,0 +1,188 @@
+{
+  "task": "Read this note aloud in Bengali with a female voice.",
+  "status": "success",
+  "exit_code": 0,
+  "ended_by": "planner",
+  "interrupted": null,
+  "summary": "Successfully translated the English note into Bengali and synthesized it into AI-generated speech using a female voice (Ishita).",
+  "deliverables": [
+    {
+      "path": "artifacts/water_note.bn.mp3",
+      "deliverable_id": "d1",
+      "description": "Bengali speech audio reading the note aloud in a female voice",
+      "language": "bn",
+      "language_name": "Bengali",
+      "mime": "audio/mpeg",
+      "bytes": 202136,
+      "produced_by": "synthesize_speech",
+      "verification": "pass",
+      "checks": "All 4 checks passed.",
+      "duration_seconds": 27.64,
+      "ai_generated": true,
+      "voice": "Ishita"
+    }
+  ],
+  "assumptions": [
+    "The input text is in English and needs to be translated to Bengali before speech synthesis.",
+    "A female voice is requested for the speech synthesis."
+  ],
+  "issues": [],
+  "plan": {
+    "deliverables": [
+      {
+        "id": "d1",
+        "kind": "audio",
+        "language": "bn",
+        "description": "Bengali speech audio reading the note aloud in a female voice",
+        "format": "mp3",
+        "target_duration_seconds": null,
+        "sources": [
+          "./sample_data/water_note.txt"
+        ]
+      }
+    ],
+    "steps": [
+      "Translate water_note.txt to Bengali using translate_text.",
+      "Synthesize speech in Bengali with a female voice using synthesize_speech."
+    ],
+    "estimated_min_cost_inr": 0.2294,
+    "infeasible": []
+  },
+  "cost": {
+    "total_inr": 0.2523,
+    "budget_inr": 6.0,
+    "by_model": {
+      "indic-translate": {
+        "upstream_requests": 1,
+        "cache_hits": 0,
+        "billed_units": 74.0,
+        "unit": "output_tokens",
+        "cost_inr": 0.00148
+      },
+      "indic-speak": {
+        "upstream_requests": 2,
+        "cache_hits": 0,
+        "billed_units": 342.0,
+        "unit": "characters",
+        "cost_inr": 0.2052
+      },
+      "indic-transcribe": {
+        "upstream_requests": 2,
+        "cache_hits": 0,
+        "billed_units": 27.392,
+        "unit": "audio_seconds",
+        "cost_inr": 0.045653
+      }
+    },
+    "note": "Bodhan hosted prices; cache hits are free. LLM tokens are reported separately."
+  },
+  "llm": {
+    "model": "gemini-3.5-flash-lite",
+    "calls": 4,
+    "prompt_tokens": 27805,
+    "completion_tokens": 540,
+    "seconds": 5.15,
+    "calls_by_purpose": {
+      "plan": 4
+    }
+  },
+  "steps": {
+    "used": 4,
+    "max": 30
+  },
+  "runtime_seconds": 23.48,
+  "quality_targets": [
+    {
+      "target": "verification",
+      "goal": "Every generated audio file and translation is checked before the task ends.",
+      "met": true,
+      "detail": "2 of 2 checked by Bodhan models"
+    },
+    {
+      "target": "no_waste",
+      "goal": "The same input is never sent to the same model twice in a run.",
+      "met": true,
+      "detail": "5 request(s) sent; 0 repeat(s) answered from the content-addressed cache instead. A request is sent again only to retry one that failed."
+    },
+    {
+      "target": "budget",
+      "goal": "Never exceed --max-cost-inr.",
+      "met": true,
+      "detail": "₹0.2523 of ₹6.00"
+    },
+    {
+      "target": "latency",
+      "goal": "A multi-step task finishes in under 300 s.",
+      "met": true,
+      "detail": "23.5 s with 2 paid tool call(s)"
+    },
+    {
+      "target": "honest_failure",
+      "goal": "A task that cannot be done ends with a clear explanation and no fabricated output.",
+      "met": null,
+      "detail": "not applicable: the task succeeded"
+    }
+  ],
+  "tool_calls": [
+    {
+      "step": 1,
+      "tool": "submit_plan",
+      "why": "Translate English text to Bengali and synthesize it into speech with a female voice as requested.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.001
+    },
+    {
+      "step": 2,
+      "tool": "translate_text",
+      "why": "Translate the English note into Bengali for speech synthesis.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.00148,
+      "seconds": 0.616
+    },
+    {
+      "step": 3,
+      "tool": "synthesize_speech",
+      "why": "Synthesize the Bengali translation into speech using a female voice.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.250853,
+      "seconds": 17.021
+    },
+    {
+      "step": 4,
+      "tool": "finish",
+      "why": "Task completed successfully.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.004
+    }
+  ],
+  "content_flags": {},
+  "all_outputs": [
+    {
+      "path": "work/water_note.bn.txt",
+      "tool": "translate_text",
+      "verification": "pass",
+      "language": "bn"
+    },
+    {
+      "path": "work/water_note.bn.mp3",
+      "tool": "synthesize_speech",
+      "verification": "pass",
+      "language": "bn"
+    },
+    {
+      "path": "work/water_note.bn.spoken.txt",
+      "tool": "synthesize_speech",
+      "verification": "pass",
+      "language": "bn"
+    }
+  ],
+  "versions": {
+    "bodhan_agent": "0.1.0"
+  }
+}

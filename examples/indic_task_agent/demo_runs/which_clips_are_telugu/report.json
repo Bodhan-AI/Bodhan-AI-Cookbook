@@ -1,0 +1,299 @@
+{
+  "task": "Which of these clips are in Telugu? Give me their English text.",
+  "status": "success",
+  "exit_code": 0,
+  "ended_by": "planner",
+  "interrupted": null,
+  "summary": "Transcribed and identified languages for all 5 clips. clip1.wav and clip3.wav are in Telugu. Provided their English translations in an assembled document.",
+  "deliverables": [
+    {
+      "path": "artifacts/telugu_clips_english_text.md.md",
+      "deliverable_id": "d1",
+      "description": "English text of Telugu clips identified from the input set",
+      "language": "en",
+      "language_name": "English",
+      "mime": "text/markdown",
+      "bytes": 145,
+      "produced_by": "assemble_document",
+      "verification": "pass",
+      "checks": "assembled from 2 verified file(s)",
+      "duration_seconds": null,
+      "ai_generated": false,
+      "voice": null
+    }
+  ],
+  "assumptions": [
+    "All 5 clips will be transcribed and translated to English to check which ones are in Telugu."
+  ],
+  "issues": [],
+  "plan": {
+    "deliverables": [
+      {
+        "id": "d1",
+        "kind": "text",
+        "language": "en",
+        "description": "English text of Telugu clips identified from the input set",
+        "format": "txt",
+        "target_duration_seconds": null,
+        "sources": [
+          "./sample_data/clips/clip1.wav",
+          "./sample_data/clips/clip2.wav",
+          "./sample_data/clips/clip3.wav",
+          "./sample_data/clips/clip4.wav",
+          "./sample_data/clips/clip5.wav"
+        ]
+      }
+    ],
+    "steps": [
+      "Transcribe clip1.wav, clip2.wav, clip3.wav, clip4.wav, clip5.wav",
+      "Translate transcripts of Telugu clips to English",
+      "Compose final answer text file"
+    ],
+    "estimated_min_cost_inr": 0.0383,
+    "infeasible": []
+  },
+  "cost": {
+    "total_inr": 0.0387,
+    "budget_inr": 4.0,
+    "by_model": {
+      "indic-transcribe": {
+        "upstream_requests": 5,
+        "cache_hits": 0,
+        "billed_units": 22.954,
+        "unit": "audio_seconds",
+        "cost_inr": 0.038257
+      },
+      "indic-translate": {
+        "upstream_requests": 2,
+        "cache_hits": 0,
+        "billed_units": 21.0,
+        "unit": "output_tokens",
+        "cost_inr": 0.00042
+      }
+    },
+    "note": "Bodhan hosted prices; cache hits are free. LLM tokens are reported separately."
+  },
+  "llm": {
+    "model": "gemini-3.5-flash-lite",
+    "calls": 5,
+    "prompt_tokens": 52491,
+    "completion_tokens": 1315,
+    "seconds": 7.24,
+    "calls_by_purpose": {
+      "plan": 5
+    }
+  },
+  "steps": {
+    "used": 10,
+    "max": 30
+  },
+  "runtime_seconds": 9.96,
+  "quality_targets": [
+    {
+      "target": "verification",
+      "goal": "Every generated audio file and translation is checked before the task ends.",
+      "met": true,
+      "detail": "2 of 2 checked by Bodhan models"
+    },
+    {
+      "target": "no_waste",
+      "goal": "The same input is never sent to the same model twice in a run.",
+      "met": true,
+      "detail": "7 request(s) sent; 0 repeat(s) answered from the content-addressed cache instead. A request is sent again only to retry one that failed."
+    },
+    {
+      "target": "budget",
+      "goal": "Never exceed --max-cost-inr.",
+      "met": true,
+      "detail": "₹0.0387 of ₹4.00"
+    },
+    {
+      "target": "latency",
+      "goal": "A multi-step task finishes in under 300 s.",
+      "met": true,
+      "detail": "10.0 s with 7 paid tool call(s)"
+    },
+    {
+      "target": "honest_failure",
+      "goal": "A task that cannot be done ends with a clear explanation and no fabricated output.",
+      "met": null,
+      "detail": "not applicable: the task succeeded"
+    }
+  ],
+  "tool_calls": [
+    {
+      "step": 1,
+      "tool": "submit_plan",
+      "why": "Identify Telugu clips and provide their English text.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.002
+    },
+    {
+      "step": 2,
+      "tool": "transcribe_audio",
+      "why": "Transcribe clip1 to determine its language",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.006827,
+      "seconds": 1.033
+    },
+    {
+      "step": 4,
+      "tool": "transcribe_audio",
+      "why": "Transcribe clip3 to determine its language",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.006115,
+      "seconds": 1.072
+    },
+    {
+      "step": 5,
+      "tool": "transcribe_audio",
+      "why": "Transcribe clip4 to determine its language",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.012232,
+      "seconds": 1.19
+    },
+    {
+      "step": 3,
+      "tool": "transcribe_audio",
+      "why": "Transcribe clip2 to determine its language",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.007395,
+      "seconds": 1.314
+    },
+    {
+      "step": 6,
+      "tool": "transcribe_audio",
+      "why": "Transcribe clip5 to determine its language",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.005688,
+      "seconds": 1.606
+    },
+    {
+      "step": 7,
+      "tool": "translate_text",
+      "why": "Translate clip1 transcript to English",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0002,
+      "seconds": 0.316
+    },
+    {
+      "step": 8,
+      "tool": "translate_text",
+      "why": "Translate clip3 transcript to English",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.00022,
+      "seconds": 0.317
+    },
+    {
+      "step": 9,
+      "tool": "assemble_document",
+      "why": "Assemble the English text for the Telugu clips",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.002
+    },
+    {
+      "step": 10,
+      "tool": "finish",
+      "why": "Successfully completed the task of identifying Telugu clips and providing their English text.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.002
+    }
+  ],
+  "content_flags": {},
+  "all_outputs": [
+    {
+      "path": "work/clip1.transcript.txt",
+      "tool": "transcribe_audio",
+      "verification": "pass",
+      "language": "te"
+    },
+    {
+      "path": "work/clip1.segments.json",
+      "tool": "transcribe_audio",
+      "verification": "pass",
+      "language": "te"
+    },
+    {
+      "path": "work/clip3.transcript.txt",
+      "tool": "transcribe_audio",
+      "verification": "pass",
+      "language": "te"
+    },
+    {
+      "path": "work/clip3.segments.json",
+      "tool": "transcribe_audio",
+      "verification": "pass",
+      "language": "te"
+    },
+    {
+      "path": "work/clip4.transcript.txt",
+      "tool": "transcribe_audio",
+      "verification": "pass",
+      "language": "ta"
+    },
+    {
+      "path": "work/clip4.segments.json",
+      "tool": "transcribe_audio",
+      "verification": "pass",
+      "language": "ta"
+    },
+    {
+      "path": "work/clip2.transcript.txt",
+      "tool": "transcribe_audio",
+      "verification": "pass",
+      "language": "hi"
+    },
+    {
+      "path": "work/clip2.segments.json",
+      "tool": "transcribe_audio",
+      "verification": "pass",
+      "language": "hi"
+    },
+    {
+      "path": "work/clip5.transcript.txt",
+      "tool": "transcribe_audio",
+      "verification": "pass",
+      "language": "bn"
+    },
+    {
+      "path": "work/clip5.segments.json",
+      "tool": "transcribe_audio",
+      "verification": "pass",
+      "language": "bn"
+    },
+    {
+      "path": "work/clip1_en.en.txt",
+      "tool": "translate_text",
+      "verification": "pass",
+      "language": "en"
+    },
+    {
+      "path": "work/clip3_en.en.txt",
+      "tool": "translate_text",
+      "verification": "pass",
+      "language": "en"
+    },
+    {
+      "path": "work/telugu_clips_english_text.md.md",
+      "tool": "assemble_document",
+      "verification": "pass",
+      "language": "en"
+    }
+  ],
+  "versions": {
+    "bodhan_agent": "0.1.0"
+  }
+}

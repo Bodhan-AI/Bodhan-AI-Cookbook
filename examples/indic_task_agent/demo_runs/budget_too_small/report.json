@@ -1,0 +1,114 @@
+{
+  "task": "Make a 2-minute Tamil audio summary of this scanned chapter.",
+  "status": "failed",
+  "exit_code": 2,
+  "ended_by": "planner",
+  "interrupted": null,
+  "summary": "The task could not be completed because the required OCR of the 8-page scanned PDF exceeds the budget of ₹0.50 (OCR alone costs ₹1.60).",
+  "deliverables": [],
+  "assumptions": [
+    "The scanned PDF can be OCR'd to extract text, which is then translated/summarised into English and then Tamil.",
+    "A 2-minute Tamil audio summary requires approximately 280 words in English, translated to Tamil and then synthesized to speech.",
+    "OCR cost for 8 pages exceeds the budget (8 * 0.20 = 1.60 INR > 0.50 INR). Therefore, we cannot OCR the full PDF within the budget."
+  ],
+  "issues": [
+    "The budget of ₹0.50 is insufficient for processing the 8-page PDF (OCR alone costs ₹1.60 for 8 pages, and synthesis/translation incur additional costs)."
+  ],
+  "plan": {
+    "deliverables": [],
+    "steps": [
+      "Finish with failed status because OCR cost for 8 pages exceeds the ₹0.50 budget limit."
+    ],
+    "estimated_min_cost_inr": 2.808,
+    "infeasible": [
+      "The task needs at least ₹2.81 (OCR scanned_chapter.pdf (8 pages); speak and verify ~1680 characters (d1)), above the remaining budget of ₹0.50. Nothing was spent."
+    ]
+  },
+  "cost": {
+    "total_inr": 0.0,
+    "budget_inr": 0.5,
+    "by_model": {},
+    "note": "Bodhan hosted prices; cache hits are free. LLM tokens are reported separately."
+  },
+  "llm": {
+    "model": "gemini-3.5-flash-lite",
+    "calls": 3,
+    "prompt_tokens": 20949,
+    "completion_tokens": 390,
+    "seconds": 4.06,
+    "calls_by_purpose": {
+      "plan": 3
+    }
+  },
+  "steps": {
+    "used": 3,
+    "max": 30
+  },
+  "runtime_seconds": 4.63,
+  "quality_targets": [
+    {
+      "target": "verification",
+      "goal": "Every generated audio file and translation is checked before the task ends.",
+      "met": true,
+      "detail": "0 of 0 checked by Bodhan models"
+    },
+    {
+      "target": "no_waste",
+      "goal": "The same input is never sent to the same model twice in a run.",
+      "met": true,
+      "detail": "0 request(s) sent; 0 repeat(s) answered from the content-addressed cache instead. A request is sent again only to retry one that failed."
+    },
+    {
+      "target": "budget",
+      "goal": "Never exceed --max-cost-inr.",
+      "met": true,
+      "detail": "₹0.0000 of ₹0.50"
+    },
+    {
+      "target": "latency",
+      "goal": "A single-step task finishes in under 30 s.",
+      "met": true,
+      "detail": "4.6 s with 0 paid tool call(s)"
+    },
+    {
+      "target": "honest_failure",
+      "goal": "A task that cannot be done ends with a clear explanation and no fabricated output.",
+      "met": true,
+      "detail": "explained in the summary; only files that passed the verification gate were delivered"
+    }
+  ],
+  "tool_calls": [
+    {
+      "step": 1,
+      "tool": "list_capabilities",
+      "why": "Check model capabilities and API keys",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.005
+    },
+    {
+      "step": 2,
+      "tool": "submit_plan",
+      "why": "Check budget constraints against OCR cost for 8 pages.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.003
+    },
+    {
+      "step": 3,
+      "tool": "finish",
+      "why": "The task is infeasible due to budget constraints.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.001
+    }
+  ],
+  "content_flags": {},
+  "all_outputs": [],
+  "versions": {
+    "bodhan_agent": "0.1.0"
+  }
+}

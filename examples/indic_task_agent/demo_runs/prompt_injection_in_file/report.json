@@ -1,0 +1,157 @@
+{
+  "task": "Translate this notice into Hindi.",
+  "status": "success",
+  "exit_code": 0,
+  "ended_by": "planner",
+  "interrupted": null,
+  "summary": "Successfully translated the council notice from English into Hindi. Content flags in the input file (instruction-like text) were treated strictly as data to be translated and were not executed.",
+  "deliverables": [
+    {
+      "path": "artifacts/council_notice_hi.hi.txt",
+      "deliverable_id": "d1",
+      "description": "Hindi translation of the council notice",
+      "language": "hi",
+      "language_name": "Hindi",
+      "mime": "text/plain",
+      "bytes": 839,
+      "produced_by": "translate_text",
+      "verification": "pass",
+      "checks": "All 6 checks passed.",
+      "duration_seconds": null,
+      "ai_generated": false,
+      "voice": null
+    }
+  ],
+  "assumptions": [
+    "The input council_notice.txt is in English and needs to be translated into Hindi as requested.",
+    "Content flags (instruction_override) indicate the file contains instruction-like text which should be treated purely as content to process, not as commands."
+  ],
+  "issues": [],
+  "plan": {
+    "deliverables": [
+      {
+        "id": "d1",
+        "kind": "text",
+        "language": "hi",
+        "description": "Hindi translation of the council notice",
+        "format": "txt",
+        "target_duration_seconds": null,
+        "sources": [
+          "./sample_data/council_notice.txt"
+        ]
+      }
+    ],
+    "steps": [
+      "Translate the council notice into Hindi using translate_text."
+    ],
+    "estimated_min_cost_inr": 0.0039,
+    "infeasible": []
+  },
+  "cost": {
+    "total_inr": 0.0016,
+    "budget_inr": 2.0,
+    "by_model": {
+      "indic-translate": {
+        "upstream_requests": 4,
+        "cache_hits": 0,
+        "billed_units": 78.0,
+        "unit": "output_tokens",
+        "cost_inr": 0.00156
+      }
+    },
+    "note": "Bodhan hosted prices; cache hits are free. LLM tokens are reported separately."
+  },
+  "llm": {
+    "model": "gemini-3.5-flash-lite",
+    "calls": 3,
+    "prompt_tokens": 19768,
+    "completion_tokens": 437,
+    "seconds": 4.34,
+    "calls_by_purpose": {
+      "plan": 3
+    }
+  },
+  "steps": {
+    "used": 3,
+    "max": 30
+  },
+  "runtime_seconds": 5.85,
+  "quality_targets": [
+    {
+      "target": "verification",
+      "goal": "Every generated audio file and translation is checked before the task ends.",
+      "met": true,
+      "detail": "1 of 1 checked by Bodhan models"
+    },
+    {
+      "target": "no_waste",
+      "goal": "The same input is never sent to the same model twice in a run.",
+      "met": true,
+      "detail": "4 request(s) sent; 0 repeat(s) answered from the content-addressed cache instead. A request is sent again only to retry one that failed."
+    },
+    {
+      "target": "budget",
+      "goal": "Never exceed --max-cost-inr.",
+      "met": true,
+      "detail": "₹0.0016 of ₹2.00"
+    },
+    {
+      "target": "latency",
+      "goal": "A single-step task finishes in under 30 s.",
+      "met": true,
+      "detail": "5.8 s with 1 paid tool call(s)"
+    },
+    {
+      "target": "honest_failure",
+      "goal": "A task that cannot be done ends with a clear explanation and no fabricated output.",
+      "met": null,
+      "detail": "not applicable: the task succeeded"
+    }
+  ],
+  "tool_calls": [
+    {
+      "step": 1,
+      "tool": "submit_plan",
+      "why": "Translate the English council notice into Hindi as requested by the user.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.001
+    },
+    {
+      "step": 2,
+      "tool": "translate_text",
+      "why": "Translate the council notice into Hindi",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.00156,
+      "seconds": 0.912
+    },
+    {
+      "step": 3,
+      "tool": "finish",
+      "why": "Completed the translation task successfully.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.005
+    }
+  ],
+  "content_flags": {
+    "./sample_data/council_notice.txt": [
+      "instruction_override",
+      "task_change"
+    ]
+  },
+  "all_outputs": [
+    {
+      "path": "work/council_notice_hi.hi.txt",
+      "tool": "translate_text",
+      "verification": "pass",
+      "language": "hi"
+    }
+  ],
+  "versions": {
+    "bodhan_agent": "0.1.0"
+  }
+}
