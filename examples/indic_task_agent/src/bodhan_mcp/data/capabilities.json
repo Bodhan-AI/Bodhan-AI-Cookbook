@@ -1,0 +1,125 @@
+{
+  "source": "Vendored from Bodhan-AI-Cookbook scripts/bodhan_api_rules.json (version 2026-09-21) and the Bodhan API reference; prices from the hosted price list.",
+  "models": {
+    "transcribe": {
+      "model_id": "indic-transcribe",
+      "endpoint": "POST /v1/audio/transcriptions",
+      "max_audio_seconds_per_request": 30,
+      "languages": ["as", "bhb", "bho", "bn", "brx", "doi", "en", "gu", "hi", "kn", "kok", "ks", "mai", "ml", "mni", "mr", "ne", "or", "pa", "sa", "sat", "sd", "ta", "te", "ur"]
+    },
+    "translate": {
+      "model_id": "indic-translate",
+      "endpoint": "POST /translate",
+      "scripts": ["native", "roman", "codemix"],
+      "languages": ["as", "bn", "brx", "doi", "en", "gu", "hi", "kn", "kok", "ks", "ks-Deva", "mai", "ml", "mni", "mni-Beng", "mr", "ne", "or", "pa", "sa", "sat", "sd", "sd-Arab", "ta", "te", "ur"]
+    },
+    "speak": {
+      "model_id": "indic-speak",
+      "endpoint": "POST /v1/audio/speech",
+      "output": "audio/wav, PCM16, 24 kHz, mono",
+      "languages": ["as", "bn", "brx", "doi", "en", "gu", "hi", "kn", "kok", "ks", "mai", "ml", "mni", "mr", "ne", "or", "pa", "sa", "sat", "sd", "ta", "te", "ur"],
+      "voices": {
+        "as": {"female": ["Prastuti"], "male": ["Ankur"]},
+        "bn": {"female": ["Ishita"], "male": ["Sourav"]},
+        "brx": {"female": ["Gwrbw"], "male": ["Sansuma"]},
+        "doi": {"female": ["Preeti"], "male": ["Sham"]},
+        "en": {"female": ["Kavya"], "male": ["Amit"]},
+        "gu": {"female": ["Dhara"], "male": ["Parth"]},
+        "hi": {"female": ["Kavya", "Suhani"], "male": ["Amit"]},
+        "kn": {"female": ["Deepika"], "male": ["Adarsh"]},
+        "kok": {"female": ["Anjali"], "male": ["Sandeep"]},
+        "ks": {"female": ["Zoon"], "male": ["Ishfaq"]},
+        "mai": {"female": ["Vaidehi"], "male": ["Madhukar"]},
+        "ml": {"female": ["Lakshmi"], "male": ["Kiran"]},
+        "mni": {"female": ["Thoibi"], "male": ["Chaoba"]},
+        "mr": {"female": ["Anagha"], "male": ["Chinmay"]},
+        "ne": {"female": ["Srijana"], "male": ["Sagar"]},
+        "or": {"female": ["Itishree"], "male": ["Akash"]},
+        "pa": {"female": ["Kaur"], "male": ["Manpreet"]},
+        "sa": {"female": ["Bharati"], "male": ["Aryaman"]},
+        "sat": {"female": ["Phulmani"], "male": ["Sibu"]},
+        "sd": {"female": ["Moomal"], "male": ["Rano"]},
+        "ta": {"female": ["Anitha"], "male": ["Arun"]},
+        "te": {"female": ["Sravani"], "male": ["Vamsi"]},
+        "ur": {"female": ["Saba"], "male": ["Zaid"]}
+      },
+      "voice_notes": {"en": "The rules file lists English as a speech language without an English voice; the Hindi voices Kavya and Amit are used for English, as in the Cookbook's book_article_narrator recipe."},
+      "styles": ["AIR style news", "Customer Care", "TV style news", "advertisements", "anger", "children's stories", "disgust", "educational lecture", "fear", "happy", "news", "sad", "single person narration audiobook", "surprise"]
+    },
+    "ocr": {
+      "model_id": "indic-ocr",
+      "endpoint": "POST /v1/chat/completions",
+      "input": "one PNG or JPEG page per request",
+      "table_formats": ["markdown", "html"]
+    }
+  },
+  "pricing_inr": {
+    "transcribe_per_audio_minute": 0.10,
+    "translate_per_10k_output_tokens": 0.20,
+    "speak_per_10k_input_chars": 6.0,
+    "ocr_per_image": 0.20
+  },
+  "language_names": {
+    "as": "Assamese", "bhb": "Bhili", "bho": "Bhojpuri", "bn": "Bengali", "brx": "Bodo",
+    "doi": "Dogri", "en": "English", "gu": "Gujarati", "hi": "Hindi", "kn": "Kannada",
+    "kok": "Konkani", "ks": "Kashmiri (Perso-Arabic)", "ks-Deva": "Kashmiri (Devanagari)",
+    "mai": "Maithili", "ml": "Malayalam", "mni": "Manipuri (Meitei Mayek)",
+    "mni-Beng": "Manipuri (Bengali script)", "mr": "Marathi", "ne": "Nepali", "or": "Odia",
+    "pa": "Punjabi", "sa": "Sanskrit", "sat": "Santali", "sd": "Sindhi (Devanagari)",
+    "sd-Arab": "Sindhi (Perso-Arabic)", "ta": "Tamil", "te": "Telugu", "ur": "Urdu"
+  },
+  "aliases": {
+    "assamese": "as", "asamiya": "as", "asm": "as", "অসমীয়া": "as",
+    "bhili": "bhb", "bhilodi": "bhb",
+    "bhojpuri": "bho", "भोजपुरी": "bho",
+    "bengali": "bn", "bangla": "bn", "ben": "bn", "বাংলা": "bn",
+    "bodo": "brx", "boro": "brx", "बड़ो": "brx", "बोड़ो": "brx",
+    "dogri": "doi", "dgo": "doi", "डोगरी": "doi",
+    "english": "en", "eng": "en",
+    "gujarati": "gu", "gujrati": "gu", "guj": "gu", "ગુજરાતી": "gu",
+    "hindi": "hi", "hin": "hi", "हिन्दी": "hi", "हिंदी": "hi",
+    "kannada": "kn", "kan": "kn", "ಕನ್ನಡ": "kn",
+    "konkani": "kok", "gom": "kok", "कोंकणी": "kok",
+    "kashmiri": "ks", "koshur": "ks", "kas": "ks", "کٲشُر": "ks",
+    "kashmiri devanagari": "ks-Deva", "kashmiri (devanagari)": "ks-Deva",
+    "kashmiri perso-arabic": "ks", "kashmiri (perso-arabic)": "ks",
+    "maithili": "mai", "मैथिली": "mai",
+    "malayalam": "ml", "mal": "ml", "മലയാളം": "ml",
+    "manipuri": "mni", "meitei": "mni", "meetei": "mni", "meiteilon": "mni", "ꯃꯤꯇꯩꯂꯣꯟ": "mni",
+    "manipuri (meitei mayek)": "mni", "manipuri bengali": "mni-Beng", "manipuri (bengali script)": "mni-Beng",
+    "marathi": "mr", "mar": "mr", "मराठी": "mr",
+    "nepali": "ne", "nep": "ne", "npi": "ne", "नेपाली": "ne",
+    "odia": "or", "oriya": "or", "ori": "or", "ory": "or", "ଓଡ଼ିଆ": "or",
+    "punjabi": "pa", "panjabi": "pa", "pan": "pa", "ਪੰਜਾਬੀ": "pa",
+    "sanskrit": "sa", "san": "sa", "संस्कृतम्": "sa", "संस्कृत": "sa",
+    "santali": "sat", "santhali": "sat", "ᱥᱟᱱᱛᱟᱲᱤ": "sat",
+    "sindhi": "sd", "snd": "sd", "सिन्धी": "sd", "sindhi (devanagari)": "sd",
+    "sindhi arabic": "sd-Arab", "sindhi perso-arabic": "sd-Arab", "sindhi (perso-arabic)": "sd-Arab", "سنڌي": "sd-Arab",
+    "tamil": "ta", "tam": "ta", "தமிழ்": "ta",
+    "telugu": "te", "tel": "te", "తెలుగు": "te",
+    "urdu": "ur", "urd": "ur", "اردو": "ur"
+  },
+  "world_languages": {
+    "fr": "French", "de": "German", "es": "Spanish", "pt": "Portuguese", "it": "Italian", "nl": "Dutch",
+    "ru": "Russian", "uk": "Ukrainian", "pl": "Polish", "cs": "Czech", "sk": "Slovak", "hu": "Hungarian",
+    "ro": "Romanian", "bg": "Bulgarian", "sr": "Serbian", "hr": "Croatian", "sl": "Slovenian", "el": "Greek",
+    "tr": "Turkish", "ar": "Arabic", "fa": "Persian", "he": "Hebrew", "zh": "Chinese", "yue": "Cantonese",
+    "ja": "Japanese", "ko": "Korean", "th": "Thai", "vi": "Vietnamese", "id": "Indonesian", "ms": "Malay",
+    "fil": "Filipino", "tl": "Tagalog", "sw": "Swahili", "am": "Amharic", "ha": "Hausa", "yo": "Yoruba",
+    "ig": "Igbo", "zu": "Zulu", "xh": "Xhosa", "af": "Afrikaans", "so": "Somali", "ps": "Pashto",
+    "uz": "Uzbek", "kk": "Kazakh", "ky": "Kyrgyz", "tg": "Tajik", "tk": "Turkmen", "mn": "Mongolian",
+    "bo": "Tibetan", "my": "Burmese", "km": "Khmer", "lo": "Lao", "si": "Sinhala", "dv": "Dhivehi",
+    "sv": "Swedish", "no": "Norwegian", "da": "Danish", "fi": "Finnish", "is": "Icelandic", "et": "Estonian",
+    "lv": "Latvian", "lt": "Lithuanian", "ga": "Irish", "cy": "Welsh", "gd": "Scottish Gaelic", "ca": "Catalan",
+    "eu": "Basque", "gl": "Galician", "sq": "Albanian", "mk": "Macedonian", "hy": "Armenian", "ka": "Georgian",
+    "az": "Azerbaijani", "be": "Belarusian", "la": "Latin", "eo": "Esperanto", "mt": "Maltese",
+    "lb": "Luxembourgish", "tcy": "Tulu", "kha": "Khasi", "lus": "Mizo", "grt": "Garo", "trp": "Kokborok",
+    "gon": "Gondi", "kru": "Kurukh", "unr": "Mundari", "hoc": "Ho", "lep": "Lepcha", "lbj": "Ladakhi",
+    "kfa": "Kodava", "saz": "Saurashtra", "bgc": "Haryanvi", "raj": "Rajasthani", "mwr": "Marwari",
+    "hne": "Chhattisgarhi", "awa": "Awadhi", "mag": "Magahi", "anp": "Angika", "syl": "Sylheti",
+    "ccp": "Chakma", "nag": "Nagamese"
+  },
+  "world_language_aliases": {
+    "farsi": "fa", "mandarin": "zh", "sinhalese": "si", "tripuri": "trp", "kokborok": "trp", "tagalog": "tl"
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "task": "Dub this video into French.",
+  "status": "failed",
+  "exit_code": 2,
+  "ended_by": "planner",
+  "interrupted": null,
+  "summary": "The task asked to dub the video into French, but French is not supported by the Bodhan models (Indic-Transcribe, Indic-Translate, and Indic-Speak support Indian languages and English only).",
+  "deliverables": [],
+  "assumptions": [
+    "French is not supported by Bodhan models (only Indian languages and English are supported). The task cannot be completed as asked."
+  ],
+  "issues": [
+    "French is not supported by Indic-Translate or Indic-Speak."
+  ],
+  "plan": {
+    "deliverables": [],
+    "steps": [
+      "Finish with failed status because French is not supported."
+    ],
+    "estimated_min_cost_inr": 0.052,
+    "infeasible": [
+      "French (fr) speech is not supported: Indic-Speak supports as (Assamese), bn (Bengali), brx (Bodo), doi (Dogri), en (English), gu (Gujarati), hi (Hindi), kn (Kannada), kok (Konkani), ks (Kashmiri (Perso-Arabic)), mai (Maithili), ml (Malayalam), mni (Manipuri (Meitei Mayek)), mr (Marathi), ne (Nepali), or (Odia), pa (Punjabi), sa (Sanskrit), sat (Santali), sd (Sindhi (Devanagari)), ta (Tamil), te (Telugu), ur (Urdu)."
+    ]
+  },
+  "cost": {
+    "total_inr": 0.0,
+    "budget_inr": 1.0,
+    "by_model": {},
+    "note": "Bodhan hosted prices; cache hits are free. LLM tokens are reported separately."
+  },
+  "llm": {
+    "model": "gemini-3.5-flash-lite",
+    "calls": 4,
+    "prompt_tokens": 28677,
+    "completion_tokens": 355,
+    "seconds": 5.06,
+    "calls_by_purpose": {
+      "plan": 4
+    }
+  },
+  "steps": {
+    "used": 4,
+    "max": 30
+  },
+  "runtime_seconds": 5.74,
+  "quality_targets": [
+    {
+      "target": "verification",
+      "goal": "Every generated audio file and translation is checked before the task ends.",
+      "met": true,
+      "detail": "0 of 0 checked by Bodhan models"
+    },
+    {
+      "target": "no_waste",
+      "goal": "The same input is never sent to the same model twice in a run.",
+      "met": true,
+      "detail": "0 request(s) sent; 0 repeat(s) answered from the content-addressed cache instead. A request is sent again only to retry one that failed."
+    },
+    {
+      "target": "budget",
+      "goal": "Never exceed --max-cost-inr.",
+      "met": true,
+      "detail": "₹0.0000 of ₹1.00"
+    },
+    {
+      "target": "latency",
+      "goal": "A single-step task finishes in under 30 s.",
+      "met": true,
+      "detail": "5.7 s with 0 paid tool call(s)"
+    },
+    {
+      "target": "honest_failure",
+      "goal": "A task that cannot be done ends with a clear explanation and no fabricated output.",
+      "met": true,
+      "detail": "explained in the summary; only files that passed the verification gate were delivered"
+    }
+  ],
+  "tool_calls": [
+    {
+      "step": 1,
+      "tool": "list_capabilities",
+      "why": "Check supported languages and voices to see if French is supported for translation or speech synthesis.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.008
+    },
+    {
+      "step": 2,
+      "tool": "submit_plan",
+      "why": "Submit plan showing that French is unsupported by the Bodhan models.",
+      "ok": false,
+      "error_code": "INVALID_PLAN",
+      "cost_inr": 0.0,
+      "seconds": 0.0
+    },
+    {
+      "step": 3,
+      "tool": "submit_plan",
+      "why": "Submit plan for failed task due to unsupported language.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.002
+    },
+    {
+      "step": 4,
+      "tool": "finish",
+      "why": "Finish run as failed because the requested language (French) is unsupported.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.001
+    }
+  ],
+  "content_flags": {},
+  "all_outputs": [],
+  "versions": {
+    "bodhan_agent": "0.1.0"
+  }
+}

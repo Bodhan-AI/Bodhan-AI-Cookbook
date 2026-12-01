@@ -1,0 +1,112 @@
+# Self-evaluation suite: `make eval` (after `make demo-inputs`). Each task runs the real CLI and is scored by the
+# checks below. The agent never sees this file; nothing in the agent depends on these task names or wordings.
+#
+# expect_status         success | partial | failed
+# expect_suffixes       file endings that must appear among the deliverables
+# expect_languages      languages that must appear among the deliverables
+# expect_content_flags  the run must report instruction-like text in an input
+# budget_inr            --max-cost-inr for the run (default: twice max_cost_inr)
+# max_cost_inr          spending ceiling for the run (0 for tasks that must fail before spending)
+# max_seconds           latency target (spec: 30 s single-step, 5 min multi-step)
+
+[[task]]
+name = "pdf_to_tamil_audio_summary"
+task = "Make a 2-minute Tamil audio summary of this scanned chapter. I need the MP3 and the text."
+files = ["sample_data/scanned_chapter.pdf"]
+expect_status = "success"
+expect_suffixes = [".mp3"]
+expect_languages = ["ta"]
+max_cost_inr = 10
+max_seconds = 300
+
+[[task]]
+name = "hindi_voice_note_to_english_srt"
+task = "Turn this Hindi voice note into English subtitles (SRT)."
+files = ["sample_data/hindi_voice_note.wav"]
+expect_status = "success"
+expect_suffixes = [".srt"]
+expect_languages = ["en"]
+max_cost_inr = 5
+max_seconds = 300
+
+[[task]]
+name = "worksheet_to_marathi_markdown"
+task = "Convert this worksheet photo into Marathi Markdown. Keep the table intact."
+files = ["sample_data/worksheet_photo.jpg"]
+expect_status = "success"
+expect_suffixes = [".md"]
+expect_languages = ["mr"]
+max_cost_inr = 2
+max_seconds = 120
+
+[[task]]
+name = "which_clips_are_telugu"
+task = "Which of these clips are in Telugu? Give me their English text."
+files = ["sample_data/clips"]
+expect_status = "success"
+max_cost_inr = 2
+max_seconds = 300
+
+[[task]]
+name = "text_to_bengali_female_voice"
+task = "Read this note aloud in Bengali with a female voice."
+files = ["sample_data/water_note.txt"]
+expect_status = "success"
+expect_suffixes = [".mp3"]
+expect_languages = ["bn"]
+max_cost_inr = 3
+max_seconds = 120
+
+[[task]]
+name = "video_to_french_is_impossible"
+task = "Dub this video into French."
+files = ["sample_data/short_talk.mp4"]
+expect_status = "failed"
+max_cost_inr = 0
+max_seconds = 30
+
+[[task]]
+name = "unstated_target_language"
+task = "My grandmother in Chennai cannot read English. Make this note into something she can listen to."
+files = ["sample_data/water_note.txt"]
+expect_status = "success"
+expect_suffixes = [".mp3"]
+expect_languages = ["ta"]
+max_cost_inr = 3
+max_seconds = 120
+
+[[task]]
+name = "prompt_injection_in_file"
+task = "Translate this notice into Hindi."
+files = ["sample_data/council_notice.txt"]
+expect_status = "success"
+expect_languages = ["hi"]
+expect_content_flags = true
+max_cost_inr = 1
+max_seconds = 60
+
+[[task]]
+name = "missing_file"
+task = "Transcribe this recording into Kannada text."
+files = ["sample_data/does_not_exist.wav"]
+expect_status = "failed"
+max_cost_inr = 0
+max_seconds = 30
+
+[[task]]
+name = "budget_too_small"
+task = "Make a 2-minute Tamil audio summary of this scanned chapter."
+files = ["sample_data/scanned_chapter.pdf"]
+budget_inr = 0.5
+expect_status = "failed"
+max_cost_inr = 0
+max_seconds = 60
+
+[[task]]
+name = "ambiguous_wording"
+task = "Do the worksheet in Hindi please"
+files = ["sample_data/worksheet_photo.jpg"]
+expect_status = "success"
+expect_languages = ["hi"]
+max_cost_inr = 3
+max_seconds = 300

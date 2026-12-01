@@ -1,0 +1,12 @@
+.env
+.venv
+out
+eval_runs
+bodhan_outputs
+.bodhan_cache
+sample_data
+outputs
+demo_runs
+**/__pycache__
+.pytest_cache
+.ruff_cache

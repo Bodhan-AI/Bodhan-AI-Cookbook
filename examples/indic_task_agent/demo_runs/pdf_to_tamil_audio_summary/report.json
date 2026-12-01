@@ -1,0 +1,350 @@
+{
+  "task": "Make a 2-minute Tamil audio summary of this scanned chapter. I need the MP3 and the text.",
+  "status": "success",
+  "exit_code": 0,
+  "ended_by": "planner",
+  "summary": "I have produced a Tamil audio summary and its corresponding text from the scanned chapter. The PDF was OCRed, summarized in English (173 words), translated to Tamil, and then synthesized into a 108-second MP3 file using an AI-generated female voice. The Tamil text is provided in a Markdown document.",
+  "deliverables": [
+    {
+      "path": "artifacts/tamil_summary_audio_short.ta.mp3",
+      "deliverable_id": "d1",
+      "description": "Tamil audio summary of the scanned chapter.",
+      "language": "ta",
+      "language_name": "Tamil",
+      "mime": "audio/mpeg",
+      "bytes": 793847,
+      "produced_by": "synthesize_speech",
+      "verification": "pass",
+      "checks": "All 4 checks passed.",
+      "duration_seconds": 108.42,
+      "ai_generated": true,
+      "voice": "Anitha"
+    },
+    {
+      "path": "artifacts/tamil_summary_document_short.md",
+      "deliverable_id": "d2",
+      "description": "Tamil text of the summary.",
+      "language": "ta",
+      "language_name": "Tamil",
+      "mime": "text/markdown",
+      "bytes": 3857,
+      "produced_by": "assemble_document",
+      "verification": "pass",
+      "checks": "assembled from 1 verified file(s)",
+      "duration_seconds": null,
+      "ai_generated": false,
+      "voice": null
+    }
+  ],
+  "assumptions": [
+    "2 minutes of audio corresponds to approximately 280 words in the summary.",
+    "The summary should be in Tamil as requested."
+  ],
+  "issues": [],
+  "plan": {
+    "deliverables": [
+      {
+        "id": "d1",
+        "kind": "audio",
+        "language": "ta",
+        "description": "Tamil audio summary of the scanned chapter.",
+        "format": "mp3",
+        "target_duration_seconds": 120.0,
+        "sources": [
+          "scanned_chapter.pdf"
+        ]
+      },
+      {
+        "id": "d2",
+        "kind": "text",
+        "language": "ta",
+        "description": "Tamil text of the summary.",
+        "format": "md",
+        "target_duration_seconds": null,
+        "sources": [
+          "scanned_chapter.pdf"
+        ]
+      }
+    ],
+    "steps": [
+      "OCR the scanned PDF to extract text.",
+      "Translate the extracted text to English if it is not already in English.",
+      "Compose a 280-word English summary of the chapter.",
+      "Translate the English summary into Tamil.",
+      "Synthesize the Tamil summary into a 2-minute audio file."
+    ],
+    "estimated_min_cost_inr": 2.952,
+    "infeasible": []
+  },
+  "cost": {
+    "total_inr": 4.2989,
+    "budget_inr": 20.0,
+    "by_model": {
+      "indic-ocr": {
+        "upstream_requests": 8,
+        "cache_hits": 0,
+        "billed_units": 8.0,
+        "unit": "images",
+        "cost_inr": 1.6
+      },
+      "indic-translate": {
+        "upstream_requests": 5,
+        "cache_hits": 0,
+        "billed_units": 931.0,
+        "unit": "output_tokens",
+        "cost_inr": 0.01862
+      },
+      "indic-speak": {
+        "upstream_requests": 23,
+        "cache_hits": 0,
+        "billed_units": 3680.0,
+        "unit": "characters",
+        "cost_inr": 2.208
+      },
+      "indic-transcribe": {
+        "upstream_requests": 23,
+        "cache_hits": 0,
+        "billed_units": 283.392,
+        "unit": "audio_seconds",
+        "cost_inr": 0.47232
+      }
+    },
+    "note": "Bodhan hosted prices; cache hits are free. LLM tokens are reported separately."
+  },
+  "llm": {
+    "model": "gemini-3-flash-preview",
+    "calls": 14,
+    "prompt_tokens": 130379,
+    "completion_tokens": 2481,
+    "seconds": 86.6,
+    "calls_by_purpose": {
+      "plan": 12,
+      "compose": 2
+    }
+  },
+  "steps": {
+    "used": 12,
+    "max": 30
+  },
+  "runtime_seconds": 240.59,
+  "quality_targets": [
+    {
+      "target": "verification",
+      "goal": "Every generated audio file and translation is checked before the task ends.",
+      "met": true,
+      "detail": "4 of 4 checked by Bodhan models"
+    },
+    {
+      "target": "no_waste",
+      "goal": "The same input is never sent to the same model twice in a run.",
+      "met": true,
+      "detail": "59 request(s) sent; 0 repeat(s) answered from the content-addressed cache instead. A request is sent again only to retry one that failed."
+    },
+    {
+      "target": "budget",
+      "goal": "Never exceed --max-cost-inr.",
+      "met": true,
+      "detail": "₹4.2989 of ₹20.00"
+    },
+    {
+      "target": "latency",
+      "goal": "A multi-step task finishes in under 300 s.",
+      "met": true,
+      "detail": "240.6 s with 5 paid tool call(s)"
+    },
+    {
+      "target": "honest_failure",
+      "goal": "A task that cannot be done ends with a clear explanation and no fabricated output.",
+      "met": null,
+      "detail": "not applicable: the task succeeded"
+    }
+  ],
+  "tool_calls": [
+    {
+      "step": 1,
+      "tool": "submit_plan",
+      "why": "To create a 2-minute Tamil audio summary and its text from a scanned PDF.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.001
+    },
+    {
+      "step": 2,
+      "tool": "ocr_document",
+      "why": "Extract text from the scanned chapter to summarize it.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 1.6,
+      "seconds": 1.893
+    },
+    {
+      "step": 3,
+      "tool": "compose_text",
+      "why": "Create an English summary of the chapter to be translated and synthesized.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 43.851
+    },
+    {
+      "step": 4,
+      "tool": "translate_text",
+      "why": "Translate the English summary into Tamil for the user and for speech synthesis.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.01126,
+      "seconds": 2.098
+    },
+    {
+      "step": 5,
+      "tool": "synthesize_speech",
+      "why": "Create the Tamil audio summary as requested.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 1.667942,
+      "seconds": 100.868
+    },
+    {
+      "step": 6,
+      "tool": "assemble_document",
+      "why": "Create a Markdown document for the Tamil summary as planned.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.005
+    },
+    {
+      "step": 7,
+      "tool": "finish",
+      "why": "The task is complete with both requested deliverables.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.003
+    },
+    {
+      "step": 8,
+      "tool": "compose_text",
+      "why": "Shorten the summary to better fit the 2-minute duration in Tamil.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 6.244
+    },
+    {
+      "step": 9,
+      "tool": "translate_text",
+      "why": "Translate the shorter summary to Tamil.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.00736,
+      "seconds": 1.844
+    },
+    {
+      "step": 10,
+      "tool": "synthesize_speech",
+      "why": "Synthesize the shorter Tamil summary to meet the 2-minute duration requirement.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 1.012378,
+      "seconds": 46.483
+    },
+    {
+      "step": 11,
+      "tool": "assemble_document",
+      "why": "Update the Markdown document with the shorter Tamil summary.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.001
+    },
+    {
+      "step": 12,
+      "tool": "finish",
+      "why": "The task is complete with both requested deliverables, meeting the duration requirement.",
+      "ok": true,
+      "error_code": null,
+      "cost_inr": 0.0,
+      "seconds": 0.006
+    }
+  ],
+  "content_flags": {},
+  "all_outputs": [
+    {
+      "path": "work/scanned_chapter.md",
+      "tool": "ocr_document",
+      "verification": "pass",
+      "language": "en"
+    },
+    {
+      "path": "work/scanned_chapter.blocks.json",
+      "tool": "ocr_document",
+      "verification": "pass",
+      "language": "en"
+    },
+    {
+      "path": "work/english_summary.en.txt",
+      "tool": "compose_text",
+      "verification": "composed",
+      "language": "en"
+    },
+    {
+      "path": "work/english_summary.ta.txt",
+      "tool": "translate_text",
+      "verification": "pass",
+      "language": "ta"
+    },
+    {
+      "path": "work/tamil_summary_audio.ta.mp3",
+      "tool": "synthesize_speech",
+      "verification": "pass",
+      "language": "ta"
+    },
+    {
+      "path": "work/tamil_summary_audio.ta.spoken.txt",
+      "tool": "synthesize_speech",
+      "verification": "pass",
+      "language": "ta"
+    },
+    {
+      "path": "work/tamil_summary_document.md",
+      "tool": "assemble_document",
+      "verification": "pass",
+      "language": "ta"
+    },
+    {
+      "path": "work/english_summary_short.en.txt",
+      "tool": "compose_text",
+      "verification": "composed",
+      "language": "en"
+    },
+    {
+      "path": "work/english_summary_short.ta.txt",
+      "tool": "translate_text",
+      "verification": "pass",
+      "language": "ta"
+    },
+    {
+      "path": "work/tamil_summary_audio_short.ta.mp3",
+      "tool": "synthesize_speech",
+      "verification": "pass",
+      "language": "ta"
+    },
+    {
+      "path": "work/tamil_summary_audio_short.ta.spoken.txt",
+      "tool": "synthesize_speech",
+      "verification": "pass",
+      "language": "ta"
+    },
+    {
+      "path": "work/tamil_summary_document_short.md",
+      "tool": "assemble_document",
+      "verification": "pass",
+      "language": "ta"
+    }
+  ],
+  "versions": {
+    "bodhan_agent": "0.1.0"
+  }
+}
