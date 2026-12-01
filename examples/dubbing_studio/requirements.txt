@@ -1,0 +1,29 @@
+# Backend venv (venv/), Python 3.10. Versions are the ones the app runs with.
+# torch wheels for CUDA 12.8 (Ampere ... Blackwell); setup.sh installs them first.
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0+cu128
+torchaudio==2.11.0+cu128
+torchcodec==0.17.0
+
+fastapi==0.143.3
+uvicorn==0.54.0
+python-multipart==0.0.32
+requests==2.34.2
+
+numpy==2.2.6
+scipy==1.15.3
+soundfile==0.14.0
+librosa==0.11.0
+pillow==12.3.0
+PyYAML==6.0.3
+ml_collections==1.1.0
+einops==0.8.2
+beartype==0.23.1
+rotary-embedding-torch==0.9.1
+imageio-ffmpeg==0.6.0
+yt-dlp==2026.10.21
+
+transformers==5.20.2
+huggingface_hub==2.2.0
+safetensors==0.8.0
+melband-roformer-infer==0.1.5
