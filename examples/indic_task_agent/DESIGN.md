@@ -43,8 +43,8 @@ flowchart TD
     planned -->|"yes"| e2["PLAN_REQUIRED"]
     planned -->|"no"| money{"Budget left?"}
     money -->|"no"| e3["BUDGET_EXHAUSTED"]
-    money -->|"yes"| call["MCP call, max_cost_inr = its share of the remaining budget"]
-    call --> record["Record cost, outputs, verification"]
+    money -->|"yes"| mcpcall["MCP call, max_cost_inr = its share of the remaining budget"]
+    mcpcall --> record["Record cost, outputs, verification"]
     record --> view["Firewall: metadata back to the planner"]
     e1 --> turn
     e2 --> turn
