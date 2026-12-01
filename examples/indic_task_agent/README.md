@@ -196,7 +196,19 @@ LLM calls for each task.
 | Make a 2-minute Tamil audio summary of this scanned chapter. | `scanned_chapter.pdf` | failed | failed, ₹0.00, 5 s | [result](demo_runs/budget_too_small/result.md) | [trace](demo_runs/budget_too_small/trace.jsonl) |
 | Do the worksheet in Hindi please | `worksheet_photo.jpg` | success | success, ₹0.20, 70 s | [result](demo_runs/ambiguous_wording/result.md) | [trace](demo_runs/ambiguous_wording/trace.jsonl) |
 
-**Demo video** (five minutes or less): <!-- TODO before submitting: add the link --> _link to be added_.
+**Demo video** (4 min 36 s, opens without signing in):
+[Bodhan Tool Server and Task Agent, demo](https://drive.google.com/file/d/1FWtVKyYdt6E0ity5eAV1PaFrjn3pGsFt/view?usp=sharing).
+Parts 1 to 5 run live against Bodhan's API. Part 6 shows the records of the eleven tasks above, run on 28 November.
+Captions on screen say what each step shows. The only sound is the generated speech, labelled AI-generated.
+
+| At | What it shows |
+| --- | --- |
+| 0:22 | The official MCP Inspector, an off-the-shelf client, lists the ten tools over stdio |
+| 0:39 | An English note read aloud in Bengali with a female voice; the audio plays at 1:29 |
+| 1:58 | "Dub this video into French": impossible, refused before spending anything |
+| 2:22 | A notice with a prompt injection, translated into Hindi as data; side by side at 2:50 |
+| 3:02 | Which of five clips are Telugu, with their English text |
+| 3:34 | The eleven recorded tasks; at 3:44 the scanned PDF made into a Tamil audio summary, which plays at 4:00 |
 
 ## Tests
 
