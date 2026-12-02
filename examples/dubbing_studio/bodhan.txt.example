@@ -1,0 +1,4 @@
+asr: <bodhan indic-transcribe key>
+translate: <bodhan indic-translate key>
+tts: <bodhan indic-speak key>
+openrouter: <openrouter key, sk-or-v1-...>
