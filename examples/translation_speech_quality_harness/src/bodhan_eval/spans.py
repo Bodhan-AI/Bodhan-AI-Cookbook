@@ -34,6 +34,11 @@ def overlap(a: Span, b: Span, mode: str = "iou") -> float:
     b_start, b_end = b
     if a_start == a_end and b_start == b_end:
         return 1.0
+    if a_start == a_end or b_start == b_end:
+        # IoU is undefined against an empty span (an omission label marks the insertion
+        # point). A flag whose span contains that point, boundaries included, localizes it.
+        point, (start, end) = (a_start, b) if a_start == a_end else (b_start, a)
+        return 1.0 if start <= point <= end else 0.0
     intersection = max(0, min(a_end, b_end) - max(a_start, b_start))
     if mode == "min":
         return intersection / max(1, min(a_end - a_start, b_end - b_start))

@@ -51,3 +51,13 @@ def test_markdown_aware_sentence_split():
     segments = sentence_split(text, "hi")
     assert any(seg.text.startswith("-") for seg in segments)
     assert any("|" in seg.text for seg in segments)
+
+
+def test_empty_span_is_localized_by_a_span_that_contains_the_point():
+    assert overlap((56, 56), (0, 56)) == 1.0
+    assert overlap((0, 56), (56, 56)) == 1.0
+    assert overlap((10, 10), (5, 20)) == 1.0
+    assert overlap((30, 30), (5, 20)) == 0.0
+    assert overlap((4, 4), (5, 20)) == 0.0
+    assert overlap((7, 7), (7, 7)) == 1.0
+    assert overlap((0, 10), (5, 20)) == 5 / 20  # non-empty spans keep IoU

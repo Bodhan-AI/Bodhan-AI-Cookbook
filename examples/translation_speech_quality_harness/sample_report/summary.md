@@ -19,7 +19,7 @@ Held-out test split only. `injector` labels are programmatic errors; `self` labe
 | injector | Recall on seeded errors | >= 80% | 48.4% | 31 | missed |
 | injector | Clean items flagged | <= 10% | 3.2% | 31 | met |
 | injector | Localization (mean span overlap) | >= 70% | 100.0% | 15 | met |
-| injector | Category correct | >= 70% | 100.0% | 15 | met |
+| injector | Category correct | >= 70% | 93.3% | 15 | met |
 | self | Recall on seeded errors | >= 80% | 0.0% | 11 | missed |
 | self | Clean items flagged | <= 10% | 3.2% | 31 | met |
 | self | Localization (mean span overlap) | >= 70% | — | 0 | not measured |
@@ -91,7 +91,7 @@ Held-out test split only. `injector` labels are programmatic errors; `self` labe
 | hi | number | 2 | 2 | 1.000000 (0.342372, 1.000000) | 1.000000 (0.342372, 1.000000) | 1.000000 | — |
 | hi | omission | 2 | 0 | 0.000000 (0.000000, 0.000000) | 0.000000 (0.000000, 0.657628) | 0.000000 | — |
 | hi | term | 1 | 0 | 0.000000 (0.000000, 0.000000) | 0.000000 (0.000000, 0.793457) | 0.000000 | — |
-| hi | all categories (span-matched) | 8 | 8 | — | — | — | 1.000000 (0.675584, 1.000000) |
+| hi | all categories (span-matched) | 8 | 8 | — | — | — | 0.875000 (0.529105, 0.977583) |
 | hi | clean false alarms | — | 0 / 15 | 0.000000 (0.000000, 0.203889) | — | — | — |
 | ta | addition | 2 | 0 | 0.000000 (0.000000, 0.000000) | 0.000000 (0.000000, 0.657628) | 0.000000 | — |
 | ta | format | 3 | 3 | 1.000000 (0.438494, 1.000000) | 1.000000 (0.438494, 1.000000) | 1.000000 | — |
