@@ -34,6 +34,10 @@ def _system_errors(item_records: list[dict[str, Any]]) -> dict[str, int]:
     for record in item_records:
         for reason in [*record.get("failed_checks", []), *record.get("degraded_checks", [])]:
             errors[reason] = errors.get(reason, 0) + 1
+        judge_error = (record.get("judge") or {}).get("error")
+        if judge_error:
+            key = f"judge_error:{judge_error}"
+            errors[key] = errors.get(key, 0) + 1
     return {reason: errors[reason] for reason in sorted(errors)}
 
 

@@ -43,6 +43,14 @@ class JudgeResult:
     discarded: int
     suspected_injection: bool
     unavailable: bool
+    error: str = ""
+
+
+def error_name(error: BaseException) -> str:
+    """Short, secret-free reason a judge call failed (status code or exception class)."""
+    if isinstance(error, httpx.HTTPStatusError):
+        return f"http_{error.response.status_code}"
+    return type(error).__name__
 
 
 class JudgeClient(Protocol):
@@ -364,8 +372,8 @@ async def judge_item(
     )
     try:
         reply = await client.chat(system, prompt, temperature=0.0)
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
-        return JudgeResult([], 0, suspected_injection, True)
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
+        return JudgeResult([], 0, suspected_injection, True, error_name(error))
     result = clean_judge_reply(
         reply,
         source,
@@ -384,8 +392,8 @@ async def judge_item(
     )
     try:
         retry_reply = await client.chat(system, retry_prompt, temperature=0.0)
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
-        return JudgeResult([], result.discarded, suspected_injection, True)
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
+        return JudgeResult([], result.discarded, suspected_injection, True, error_name(error))
     retry_result = clean_judge_reply(
         retry_reply,
         source,
@@ -401,6 +409,7 @@ async def judge_item(
             result.discarded + retry_result.discarded,
             suspected_injection,
             True,
+            "invalid_json",
         )
     return JudgeResult(
         retry_result.findings,

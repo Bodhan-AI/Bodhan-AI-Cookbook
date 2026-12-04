@@ -96,10 +96,11 @@ def _consensus_findings(
             blind.suspected_injection or confirmation.suspected_injection
         ),
         unavailable=blind.unavailable or confirmation.unavailable,
+        error=blind.error or confirmation.error,
     )
 
 
-def _mark_unchecked(record: dict[str, Any], status: str) -> None:
+def _mark_unchecked(record: dict[str, Any], status: str, error: str = "") -> None:
     """Record that the judge could not resolve this item's candidates.
 
     An item that already carries a confirmed (unsuppressed) deterministic finding stays
@@ -128,6 +129,7 @@ def _mark_unchecked(record: dict[str, Any], status: str) -> None:
             flag.get("evidence", {}).get("suspected_injection")
             for flag in record.get("flags", [])
         ),
+        **({"error": error} if error else {}),
     }
 
 
@@ -270,6 +272,8 @@ async def run_judge_consistency(
             )
             repeated.append(result)
             unavailable_count += int(result.unavailable)
+        if any(result.unavailable for result in repeated):
+            continue  # agreement between failed calls is not consistency
         flag_states = [bool(result.findings) for result in repeated]
         flag_agreements.append(len(set(flag_states)) == 1)
         category_states = [
@@ -379,7 +383,7 @@ async def run_judge_stage(
             back_translation=record.get("back_translation"),
         )
         if blind.unavailable:
-            _mark_unchecked(record, "unavailable")
+            _mark_unchecked(record, "unavailable", blind.error)
             continue
         confirmation = await _cached_judge_item(
             client,
@@ -394,7 +398,7 @@ async def run_judge_stage(
             back_translation=record.get("back_translation"),
         )
         if confirmation.unavailable:
-            _mark_unchecked(record, "unavailable")
+            _mark_unchecked(record, "unavailable", confirmation.error)
             continue
 
         consensus = _consensus_findings(blind, confirmation)

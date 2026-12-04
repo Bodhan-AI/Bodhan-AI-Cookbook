@@ -272,3 +272,33 @@ async def test_back_translation_reaches_the_judge_prompt_and_cache_key(tmp_path)
         cache=Cache(tmp_path),
     )
     assert all("BACKTRANSLATION-MARKER" in call[1] for call in judge.calls)
+
+
+def _status_error(code: int) -> httpx.HTTPStatusError:
+    request = httpx.Request("POST", "https://llm.invalid/chat/completions")
+    return httpx.HTTPStatusError("x", request=request, response=httpx.Response(code, request=request))
+
+
+@pytest.mark.asyncio
+async def test_judge_failure_reason_is_recorded_and_counted_as_system_error() -> None:
+    from bodhan_eval.report import _system_errors
+
+    records = [_record(_candidate_flag())]
+    judge = ScriptedJudge([_status_error(429)])
+    await run_judge_stage([Item("item-1", "hi", "S", "T")], records, judge, enabled=True)
+    assert records[0]["judge"]["status"] == "unavailable"
+    assert records[0]["judge"]["error"] == "http_429"
+    assert _system_errors(records)["judge_error:http_429"] == 1
+
+
+@pytest.mark.asyncio
+async def test_consistency_ignores_samples_where_the_judge_failed(tmp_path) -> None:
+    items = [Item("item-1", "hi", "S", "T")]
+    records = [_record(_candidate_flag())]
+    judge = ScriptedJudge([_status_error(500)] * 6)
+    result = await run_judge_consistency(
+        items, records, judge, Cache(tmp_path), model="m", base_url="https://x.invalid/v1",
+        sample_size=1, runs=3,
+    )
+    assert result["sample_size"] == 0
+    assert result["status"] == "partial"
