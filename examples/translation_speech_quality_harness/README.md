@@ -26,9 +26,8 @@ by a candidate-confirmation pass; if it is unavailable or not configured, items
 requiring judge confirmation are reported as unchecked. Validated judge findings
 are cached; unvalidated raw replies are not written to the cache. Use `--no-judge`
 to explicitly disable the judge.
-Any OpenAI-compatible chat-completions provider works. During development the judge was configured
-with `gemini-3-flash-preview` through Google's OpenAI-compatible endpoint; set `LLM_BASE_URL`,
-`LLM_MODEL` and `LLM_API_KEY` for your own provider.
+Any OpenAI-compatible chat-completions provider works. Set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for your provider (for Google's OpenAI-compatible endpoint,
+list the models your key can use and put one of them in `LLM_MODEL`).
 
 ## Run
 
@@ -37,7 +36,7 @@ $env:PYTHONUTF8="1"
 python -m bodhan_eval --dataset examples/translation_speech_quality_harness/data/demo.jsonl --langs hi --out report --max-cost-inr 50
 ```
 
-The CLI requires `--dataset`, `--langs`, and `--out`. Optional flags include `--generate`, `--baseline`, `--calibration`, `--cache-dir`, `--concurrency`, `--seed`, `--span-ref`, `--speech-sample`, `--judge-consistency-n`, `--no-speech`, `--no-judge`, and `--fail-on-regression`.
+The CLI requires `--dataset`, `--langs`, and `--out`. Optional flags include `--generate`, `--baseline`, `--calibration`, `--cache-dir`, `--concurrency`, `--seed`, `--span-ref`, `--speech-sample`, `--judge-consistency-n`, `--no-speech`, `--no-judge`, `--no-roundtrip`, and `--fail-on-regression`.
 
 With `--generate`, rows missing a translation are sent to Bodhan Indic-Translate using `BODHAN_TRANSLATE_KEY`; existing translations are preserved. The run retries one truncated response with a larger output cap, then records an explicit failed/unchecked state if it remains truncated or the request fails. Calls are charged against `--max-cost-inr` using the requested output-token cap and cached under the selected cache directory.
 
@@ -109,18 +108,29 @@ The pipeline discovers registered checks, sorts them by cost tier, and logs each
 
 ## Design, status and known limitations
 
-`sample_report/` holds a real offline report (80 self-labelled IN22 rows, `--no-judge --no-speech`, zero cost).
+`data/demo.jsonl` has 136 items (hi 65, ta 38, bn 33): 56 clean IN22-Gen reference rows, 56 corrupted copies
+(one programmatic error per row across omission, addition, mistranslation, number, term, format and language;
+annotator `injector`) and 24 rows carrying hand labels (annotator `self`). Rebuild it with
+`python scripts/build_injected_demo.py --input data/labels_self.jsonl --out data/demo.jsonl`. Indic text is only
+ever re-used from real translations; the injector authors none.
+
+`sample_report/` is the offline report for that file (`--no-judge --no-speech --no-roundtrip`, zero cost):
+
+```powershell
+python -m bodhan_eval --dataset examples/translation_speech_quality_harness/data/demo.jsonl --langs hi,ta,bn `
+  --out report --calibration examples/translation_speech_quality_harness/data/demo.jsonl `
+  --no-judge --no-speech --no-roundtrip --max-cost-inr 0
+```
+
+For the full run (round trip with `BODHAN_TRANSLATE_KEY`, judge with the `LLM_*` variables), drop the three `--no-*`
+flags and set a budget; the summary's **Targets** table then shows measured recall, clean-item false alarms,
+localization, category accuracy and judge consistency against the assignment's targets, each marked met, missed or
+not measured.
 
 See [DESIGN.md](DESIGN.md) for the architecture diagram, the dataset-to-report flow chart, one line per
 check, the judge rubric, calibration and how results combine.
 
-Honest status: the deterministic checks (numbers, script/language, Markdown/LaTeX skeleton, per-language
-length outliers), the budgeted cache, the deterministic reports and the baseline diff are implemented
-and tested. Not yet implemented or not yet measured:
-
-- No Indic-Translate back-translation check; semantic recall (mistranslation, term, omission) is low.
-- No WER/CER speech omission check and no clipping check.
-- No injector-based recall/false-alarm results; the held-out numbers come from 80 self-annotated IN22
-  reference rows and show recall 0 without the judge.
-- Calls are sequential (no concurrency).
-- Localization is matched at IoU >= 0.3, not the brief's 70% overlap target.
+Honest status of the offline report: free checks alone catch the deterministic categories (number, language,
+format) and miss the semantic ones (mistranslation, term, omission, addition), which need the round trip and
+the judge; read the Targets table in `sample_report/summary.md` for the exact held-out numbers. See DESIGN.md
+"Known limitations" for what is implemented but not yet measured on live Bodhan output.

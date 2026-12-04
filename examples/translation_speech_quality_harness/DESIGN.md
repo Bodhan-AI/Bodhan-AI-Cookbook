@@ -13,9 +13,10 @@ flowchart LR
     RD --> GEN[Generate missing translations<br/>Indic-Translate, --generate]
     GEN --> TXT[Free text checks<br/>numbers, language/script,<br/>format, length]
     RD --> TXT
-    TXT --> SPE[Speech stage<br/>supplied audio or sampled Indic-Speak<br/>-> Indic-Transcribe]
-    SPE --> JDG[LLM judge<br/>blind pass + confirmation pass]
-    TXT --> JDG
+    TXT --> RTR[Round trip<br/>Indic-Translate back to English,<br/>sentence alignment, token coverage]
+    RTR --> SPE[Speech stage<br/>supplied audio or sampled Indic-Speak<br/>-> Indic-Transcribe -> ASR alignment]
+    SPE --> JDG[LLM judge<br/>blind pass + confirmation pass,<br/>sees the back-translation]
+    RTR --> JDG
     JDG --> CMB[Combine and reconcile]
     CMB --> CAL[Calibration on labels<br/>held-out, Wilson CIs]
     CAL --> RPT[summary.md/json, items.jsonl,<br/>calibration.json, diff.md]
@@ -38,7 +39,8 @@ flowchart TD
     C -- no, otherwise --> S[Skipped, counted]
     C -- yes --> T
     G --> T[Tier 0, free: numbers, script/language,<br/>format skeleton vs source, per-language length outlier]
-    T --> K{Candidate or ambiguity?<br/>suppressed length flag,<br/>addition/omission/term/mistranslation}
+    T --> RT[Tier 1: back-translate each translation sentence,<br/>align to source sentences, token recall/precision<br/>vs per-language cutoffs]
+    RT --> K{Candidate or ambiguity?<br/>suppressed length flag,<br/>addition/omission/term/mistranslation}
     K -- no --> R[Record flags]
     K -- yes --> J{Judge configured<br/>and budget left?}
     J -- no --> U[Mark unchecked, record why]
@@ -47,7 +49,7 @@ flowchart TD
     J2 --> R
     U --> R
     R --> SP{Audio supplied or sampled?}
-    SP -- yes --> AU[Silence, duration, ASR repetition checks]
+    SP -- yes --> AU[Silence, ASR repetition, ASR word alignment:<br/>omission, truncation, garbling, abrupt end, clipping]
     SP -- no --> E[Report]
     AU --> E
 ```
@@ -65,8 +67,9 @@ step is skipped and the skip and the money saved are recorded.
 | `text_format` | 0 | Compares the Markdown/LaTeX skeleton of the translation with the **source**: headings, lists, table shape, code fences, math delimiters, LaTeX commands, links, URLs, `{placeholders}`, HTML tags, bold. No reference needed. |
 | `text_length` | 0 | Length-ratio outlier using a median + MAD computed **per language** from the run's own items. Languages with fewer than 8 items abstain. Only produces a *suppressed candidate* for the judge, never a final flag by itself. |
 | reference scores | 0 | chrF++ and BLEU with bootstrap CIs where a reference exists. Evidence only, never a flag. |
-| speech acoustic | 0 | Silence ratio, duration limit. |
-| speech ASR | 2 | Back-transcription with Indic-Transcribe, number-masked n-gram repetition check. |
+| `roundtrip` | 1 | Back-translates each translation sentence to English with Indic-Translate (cached, budget-checked, concurrent). Source and back-translation sentences are aligned by a monotone DP over a token F-score; unaligned source sentences are omissions, unaligned back-translation sentences are additions, unaligned sentences inside the same gap are a substitution (mistranslation), and aligned pairs with low token recall (omission), precision (addition) or both (mistranslation) are flagged. Unmatched sentences are re-checked against the *whole* other side so merged or split sentences are not reported. Cutoffs are per language, median minus 3 MAD of the run's own aligned pairs (ceiling 0.6; documented default 0.35 below 8 pairs). One signal stays a suppressed candidate unless coverage <= 0.1 or the length check flagged the same category. English is compared with English; no learned QE model. |
+| speech acoustic | 0 | Silence ratio, duration limit, clipping fraction (candidate only). |
+| speech ASR | 2 | Back-transcription with Indic-Transcribe. Number-masked n-gram repetition; word alignment (jiwer) of expected text vs transcript: deleted runs (>= 3 words, >= 2 at the very end) are speech omission, strong at >= 20% of the words; WER >= 0.8 is a garbled candidate; voiced audio running to the end of a sentence-final text is an abrupt-end candidate, a finding when the tail words are also missing. An empty transcript abstains (ASR failure and silence are indistinguishable). Audio spans are estimates (no ASR timestamps): words are spread proportionally over the voiced time. |
 | LLM judge | 3 | Blind pass then confirmation pass on candidates only. |
 
 ## Judge
@@ -84,8 +87,12 @@ step is skipped and the skip and the money saved are recorded.
 
 Each check returns flags with evidence and a detector name. Flags with the same category, modality and
 span are merged keeping the highest confidence. Single noisy signals carry `suppressed_reason` and are
-not reported as findings; they only select items for the judge. If the judge is unavailable those items
-are listed as *unchecked* rather than silently passed.
+not reported as findings; they only select items for the judge. If the judge is unavailable, an item that
+already carries a confirmed finding stays *scored* (marked `degraded_checks`); an item whose only signals are
+suppressed candidates is listed as *unchecked* rather than silently passed. Round-trip and speech failures
+(API error, budget, missing key) are recorded the same way and never void an item's free-check findings.
+`summary.json` keeps checker noise (confirmed vs suppressed candidates per detector) apart from system
+errors (failed or degraded stages).
 
 ## Calibration
 
@@ -111,11 +118,15 @@ counted and reported.
 
 ## Known limitations (not implemented or not measured)
 
-- **No back-translation check.** The round-trip module is a stub and is not scheduled, so semantic
-  errors (mistranslation, term, omission inside normal-length text) are only seen by the judge when a
-  deterministic check already flagged the item. Recall for those categories is low.
-- Speech omission/truncation (WER/CER against the input text) and clipping are not checked.
+- **Round-trip recall is not yet measured on real Bodhan output.** The check and its cutoff logic are unit
+  tested and a synthetic-noise property test bounds false alarms (<= 10%) and requires gross-error
+  detection (>= 45%); the live recall/false-alarm numbers need a run with `BODHAN_TRANSLATE_KEY`.
+- Back-translation is lexical (stemmed content tokens). A faithful paraphrase can score low and a
+  meaning-flipping edit that keeps the words (negation) can score high; the judge and the number check
+  exist to cover that, and a single round-trip signal is never reported without corroboration unless the
+  coverage is extremely low.
+- Audio spans from the ASR alignment are proportional estimates, not timestamps.
 - Localization is matched at IoU >= 0.3; the brief's 70% overlap target is not enforced as a match threshold.
-- Injector-based recall and false-alarm numbers have not been produced; the only labelled data is 80
-  self-annotated rows of IN22 reference text.
-- Calls run sequentially; there is no concurrency yet.
+- The judge's accuracy and consistency are not measured until a run with an LLM key and
+  `--judge-consistency-n`; the summary says `not measured`, never a pass.
+- Only the round trip back-translates concurrently; judge and speech stages run sequentially.

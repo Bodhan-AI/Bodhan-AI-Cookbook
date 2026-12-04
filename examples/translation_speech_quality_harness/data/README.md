@@ -2,7 +2,7 @@
 
 ## Demo fixture
 
-The small demo sources and Indic translations in `demo.jsonl` are original assignment fixtures created for this harness.
+`demo.jsonl` is built by `scripts/build_injected_demo.py` from `labels_self.jsonl`, which holds 80 rows of IN22-Gen (AI4Bharat, CC BY 4.0; see below): clean rows are kept, each is also copied once with one programmatic error (`annotator: injector`), and rows with hand labels keep them (`annotator: self`). All Indic text in it is IN22 reference text or a re-arrangement of it; none is model- or hand-authored.
 
 ## IN22 evaluation inputs
 
