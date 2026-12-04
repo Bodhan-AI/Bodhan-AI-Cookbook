@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import re
 import wave
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,6 +44,9 @@ def _safe_text(value: str) -> str:
         f"\\u{ord(char):04x}" if 0xD800 <= ord(char) <= 0xDFFF else char
         for char in value
     )
+
+
+_LANG_CODE = re.compile(r"[a-z]{2,3}")
 
 
 def _normalize_language(value: Any) -> str:
@@ -210,11 +214,14 @@ def read_dataset(path: Path, langs: set[str] | None = None) -> DatasetResult:
                     lang=lang,
                 ))
                 continue
-            if get_lang(lang) is None:
+            if not _LANG_CODE.fullmatch(lang):
                 result.quarantined.append(
-                    QuarantineRec(line_number, f"unknown_language:{lang}", raw_line, lang)
+                    QuarantineRec(line_number, f"invalid_language:{lang}", raw_line, lang)
                 )
                 continue
+            if get_lang(lang) is None:
+                # Not in the table: script and speech checks abstain, the rest still run.
+                result.warnings.append(f"line {line_number}: generic_language:{lang}")
 
             audio_path = None
             if raw.get("audio") is not None:

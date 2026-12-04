@@ -59,8 +59,17 @@ class NumberTok:
     raw: str
 
 
+_ARABIC_SCRIPT_LANGS = frozenset({"ur", "sd", "ks"})
+
 def _native_digit(char: str) -> str | None:
-    return _NATIVE_DIGITS.get(char)
+    """ASCII digit for any Unicode decimal digit (Devanagari, Meitei Mayek, Ol Chiki, ...)."""
+    known = _NATIVE_DIGITS.get(char)
+    if known is not None:
+        return known
+    if char.isascii() or not char.isdigit():
+        return None
+    value = unicodedata.decimal(char, None)
+    return None if value is None else str(value)
 
 
 def _merge_span(left: tuple[str, int, int], right: tuple[str, int, int], char: str) -> tuple[str, int, int]:
@@ -91,7 +100,7 @@ def _prepare(text: str, lang: str) -> list[tuple[str, int, int]]:
             ):
                 index += 1
                 continue
-        if lang == "ur" and (
+        if lang in _ARABIC_SCRIPT_LANGS and (
             char == "\u0640"
             or "\u064b" <= char <= "\u065f"
             or char == "\u0670"
@@ -101,9 +110,9 @@ def _prepare(text: str, lang: str) -> list[tuple[str, int, int]]:
 
         if char == "\u00a0" or char == "\u2009":
             char = " "
-        elif lang == "ur" and char == "\u064a":
+        elif lang in _ARABIC_SCRIPT_LANGS and char == "\u064a":
             char = "\u06cc"
-        elif lang == "ur" and char == "\u0643":
+        elif lang in _ARABIC_SCRIPT_LANGS and char == "\u0643":
             char = "\u06a9"
         else:
             char = _native_digit(char) or char
@@ -111,6 +120,9 @@ def _prepare(text: str, lang: str) -> list[tuple[str, int, int]]:
         replacements = {
             "\u0964": ".",
             "\u0965": ".",
+            "\u1c7e": ".",
+            "\u1c7f": ".",
+            "\uabeb": ".",
             "\u06d4": ".",
             "\u061f": "?",
             "\u060c": ",",

@@ -43,3 +43,48 @@ def test_unknown_language_returns_none():
 )
 def test_dominant_script(text, expected):
     assert dominant_script(text) == expected
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["ne", "kok", "mai", "sa", "doi", "brx", "ks", "sd", "mni", "sat"],
+)
+def test_every_api_language_has_a_script_and_a_voice(code):
+    info = get_lang(code)
+    assert info is not None
+    assert info.default_voice
+    assert info.script in info.scripts
+
+
+def test_every_language_in_the_api_rules_is_in_the_table():
+    import json
+    from pathlib import Path
+
+    rules = Path(__file__).resolve().parents[3] / "scripts" / "bodhan_api_rules.json"
+    if not rules.exists():  # recipe copied out of the Cookbook
+        pytest.skip("scripts/bodhan_api_rules.json not available")
+    models = json.loads(rules.read_text(encoding="utf-8"))["models"]
+    codes = {
+        code.split("-", 1)[0]
+        for name in ("indic-translate", "indic-speak")
+        for code in models[name]["languages"]
+    }
+    assert sorted(code for code in codes if get_lang(code) is None) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("ꯀꯁꯂ ꯃ", "Meitei Mayek"),
+        ("ᱚᱛᱜ ᱝ", "Ol Chiki"),
+    ],
+)
+def test_dominant_script_covers_minority_scripts(text, expected):
+    assert dominant_script(text) == expected
+
+
+def test_multi_script_languages_accept_each_of_their_scripts():
+    assert get_lang("ks").scripts == {"Arabic", "Devanagari"}
+    assert get_lang("sd").scripts == {"Arabic", "Devanagari"}
+    assert get_lang("mni").scripts == {"Meitei Mayek", "Bengali"}
+    assert get_lang("hi").scripts == {"Devanagari"}

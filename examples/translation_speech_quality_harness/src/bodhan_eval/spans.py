@@ -58,7 +58,7 @@ def sentence_split(text: str, lang: str) -> list[SegSpan]:
             segments.append(SegSpan(segment, (match.start(), match.end())))
             cursor = match.end()
     else:
-        for match in re.finditer(r".*?(?:[.!?\u0964\u06d4]+(?:\s+|$)|$)", text, re.DOTALL):
+        for match in re.finditer(r".*?(?:[.!?\u0964\u0965\u06d4\u061f\u1c7e\u1c7f\uabeb]+(?:\s+|$)|$)", text, re.DOTALL):
             segment = match.group(0).strip()
             if segment:
                 start = text.find(segment, cursor)

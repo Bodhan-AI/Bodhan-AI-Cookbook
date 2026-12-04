@@ -143,6 +143,7 @@ async def run_speech_stage(
             [
                 item for item in items
                 if item.audio is None
+                and get_lang(item.lang) is not None  # no known voice otherwise
                 and item.translation
                 and item.translation.strip()
                 and record_map.get((item.id, item.lang), {}).get("terminal_state") == "scored"

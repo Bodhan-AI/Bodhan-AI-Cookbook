@@ -13,7 +13,7 @@ def check_language(item: Item, stats: LangStats | None = None) -> list[Flag]:
     if info is None:
         return []
     detected = dominant_script(item.translation)
-    if detected not in {"Unknown", info.script}:
+    if detected not in {"Unknown", *info.scripts}:
         if detected == "Latin" and info.script != "Latin":
             return [Flag(
                 category="language",

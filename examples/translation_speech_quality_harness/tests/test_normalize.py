@@ -117,3 +117,7 @@ def test_offset_map_round_trips_combining_marks():
     for norm_index in range(len(norm.text)):
         original_index = norm.map[norm_index]
         assert 0 <= original_index < len(text)
+
+
+def test_digits_of_any_unicode_script_normalise_to_ascii():
+    assert normalize("꯱꯲ and ᱑᱒", "mni").text.replace(" ", "") == "12and12"
