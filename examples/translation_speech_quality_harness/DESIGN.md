@@ -81,6 +81,7 @@ step is skipped and the skip and the money saved are recorded.
   verbatim-quote rule. Temperature 0. The first balanced JSON object is parsed.
 - Inputs are wrapped as untrusted data with a per-call nonce; prompt-injection patterns are detected and recorded.
 - A finding is kept only if the blind and confirmation passes agree on category and span.
+- Fluent terminology and mistranslation errors trip no cheap check, so the judge also sweeps items with no flag, after all flagged candidates, in (id, lang) order, up to `--judge-sweep-limit` items (default 150; 0 = candidates only). Items past the limit are recorded as `not_run`, never as clean; a failed sweep call degrades the item (`judge_unavailable`) instead of failing it.
 - Judge consistency can be measured on a sample with the cache bypassed (`--judge-consistency-n`).
 
 ## How results combine

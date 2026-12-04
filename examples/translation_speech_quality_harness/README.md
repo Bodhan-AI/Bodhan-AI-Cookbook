@@ -36,7 +36,7 @@ $env:PYTHONUTF8="1"
 python -m bodhan_eval --dataset examples/translation_speech_quality_harness/data/demo.jsonl --langs hi --out report --max-cost-inr 50
 ```
 
-The CLI requires `--dataset`, `--langs`, and `--out`. Optional flags include `--generate`, `--baseline`, `--calibration`, `--cache-dir`, `--concurrency`, `--seed`, `--span-ref`, `--speech-sample`, `--judge-consistency-n`, `--no-speech`, `--no-judge`, `--no-roundtrip`, and `--fail-on-regression`.
+The CLI requires `--dataset`, `--langs`, and `--out`. Optional flags include `--generate`, `--baseline`, `--calibration`, `--cache-dir`, `--concurrency`, `--seed`, `--span-ref`, `--speech-sample`, `--judge-consistency-n`, `--judge-sweep-limit`, `--no-speech`, `--no-judge`, `--no-roundtrip`, and `--fail-on-regression`.
 
 With `--generate`, rows missing a translation are sent to Bodhan Indic-Translate using `BODHAN_TRANSLATE_KEY`; existing translations are preserved. The run retries one truncated response with a larger output cap, then records an explicit failed/unchecked state if it remains truncated or the request fails. Calls are charged against `--max-cost-inr` using the requested output-token cap and cached under the selected cache directory.
 

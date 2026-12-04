@@ -334,6 +334,86 @@ async def _cached_judge_item(
     return result
 
 
+async def _judge_record(
+    record: dict[str, Any],
+    item: Item,
+    candidates: list[dict[str, Any]],
+    client: JudgeClient,
+    cache: Cache | None,
+    model: str,
+    base_url: str,
+    cache_bypass: bool,
+    asr_transcript: str | None,
+    *,
+    swept: bool,
+) -> None:
+    """Blind pass, then a confirmation pass only if the blind pass found something."""
+    original_flags = record.get("flags", [])
+    back_translation = record.get("back_translation")
+
+    def unavailable(error: str) -> None:
+        if swept:
+            # Nothing was flagged, so a missing judge degrades the item, it does not fail it.
+            record["degraded_checks"] = sorted(
+                set(record.get("degraded_checks", [])) | {"judge_unavailable"}
+            )
+            record["judge"] = {
+                "status": "unavailable",
+                "swept": True,
+                "discarded": 0,
+                "consensus_findings": 0,
+                "suspected_injection": False,
+                **({"error": error} if error else {}),
+            }
+        else:
+            _mark_unchecked(record, "unavailable", error)
+
+    blind = await _cached_judge_item(
+        client, item, cache, model, base_url, "blind",
+        cache_bypass=cache_bypass,
+        asr_transcript=asr_transcript,
+        back_translation=back_translation,
+    )
+    if blind.unavailable:
+        unavailable(blind.error)
+        return
+    if blind.findings:
+        confirmation = await _cached_judge_item(
+            client, item, cache, model, base_url, "confirmation",
+            candidate_hints=_candidate_hints(candidates),
+            cache_bypass=cache_bypass,
+            asr_transcript=asr_transcript,
+            back_translation=back_translation,
+        )
+    else:
+        # Consensus is blind AND confirmation, so a blind pass with no findings already
+        # decides the item. Skipping the second call halves the calls on clean candidates.
+        confirmation = JudgeResult([], 0, blind.suspected_injection, False)
+    if confirmation.unavailable:
+        unavailable(confirmation.error)
+        return
+
+    consensus = _consensus_findings(blind, confirmation)
+    deterministic_flags = [_as_flag(flag) for flag in original_flags]
+    merged_flags = append_judge_flags(deterministic_flags, consensus)
+    record["flags"] = [_serialize_flag(flag) for flag in merged_flags]
+    record["judge"] = {
+        "status": "complete",
+        "discarded": consensus.discarded,
+        "consensus_findings": len(consensus.findings),
+        "suspected_injection": consensus.suspected_injection,
+        **({"swept": True} if swept else {}),
+    }
+    record["decisions"].append({
+        "check": "llm_judge",
+        "reason": (
+            "unflagged item swept by blind and confirmation passes"
+            if swept
+            else "candidate corroborated by blind and confirmation passes"
+        ),
+    })
+
+
 async def run_judge_stage(
     items: list[Item],
     records: list[dict[str, Any]],
@@ -345,8 +425,18 @@ async def run_judge_stage(
     base_url: str = "",
     cache_bypass: bool = False,
     asr_transcripts: dict[tuple[str, str], str] | None = None,
+    sweep_limit: int = 0,
 ) -> None:
+    """Judge every candidate item, then sweep unflagged items up to ``sweep_limit`` items.
+
+    Terminology and mistranslation errors are fluent, so no cheap check flags them: the
+    judge is their only detector and cannot be gated on a cheap-check flag. Candidates are
+    judged first so a spent quota never starves them. Unflagged items are swept in
+    (id, lang) order, and anything beyond the limit is recorded as ``not_run``, never as clean.
+    """
     item_map = {(item.id, item.lang): item for item in items}
+    asr = asr_transcripts or {}
+    unflagged: list[dict[str, Any]] = []
     for record in records:
         if record.get("terminal_state") != "scored":
             continue
@@ -357,6 +447,7 @@ async def run_judge_stage(
             or flag.get("category") in _JUDGE_CATEGORIES
         ]
         if not candidates:
+            unflagged.append(record)
             continue
         item = item_map.get((record["id"], record["lang"]))
         if item is None or not item.translation:
@@ -370,55 +461,22 @@ async def run_judge_stage(
         if client is None:
             _mark_unchecked(record, "not_configured")
             continue
-
-        blind = await _cached_judge_item(
-            client,
-            item,
-            cache,
-            model,
-            base_url,
-            "blind",
-            cache_bypass=cache_bypass,
-            asr_transcript=(asr_transcripts or {}).get((item.id, item.lang)),
-            back_translation=record.get("back_translation"),
+        await _judge_record(
+            record, item, candidates, client, cache, model, base_url, cache_bypass,
+            asr.get((item.id, item.lang)), swept=False,
         )
-        if blind.unavailable:
-            _mark_unchecked(record, "unavailable", blind.error)
-            continue
-        if blind.findings:
-            confirmation = await _cached_judge_item(
-                client,
-                item,
-                cache,
-                model,
-                base_url,
-                "confirmation",
-                candidate_hints=_candidate_hints(candidates),
-                cache_bypass=cache_bypass,
-                asr_transcript=(asr_transcripts or {}).get((item.id, item.lang)),
-                back_translation=record.get("back_translation"),
-            )
-        else:
-            # Consensus is blind AND confirmation, so a blind pass with no findings already
-            # decides the item. Skipping the second call halves the calls on clean candidates.
-            confirmation = JudgeResult([], 0, blind.suspected_injection, False)
-        if confirmation.unavailable:
-            _mark_unchecked(record, "unavailable", confirmation.error)
-            continue
 
-        consensus = _consensus_findings(blind, confirmation)
-        deterministic_flags = [_as_flag(flag) for flag in original_flags]
-        merged_flags = append_judge_flags(deterministic_flags, consensus)
-        record["flags"] = [
-            _serialize_flag(flag) for flag in merged_flags
-        ]
-        record["judge"] = {
-            "status": "complete",
-            "discarded": consensus.discarded,
-            "consensus_findings": len(consensus.findings),
-            "suspected_injection": consensus.suspected_injection,
-        }
-        record["decisions"].append({
-            "check": "llm_judge",
-            "reason": "candidate corroborated by blind and confirmation passes",
-        })
+    if not enabled or client is None or sweep_limit <= 0:
+        return
+    unflagged.sort(key=lambda record: (record["id"], record["lang"]))
+    for index, record in enumerate(unflagged):
+        item = item_map.get((record["id"], record["lang"]))
+        if item is None or not item.translation:
+            continue
+        if index >= sweep_limit:
+            record["judge"] = {"status": "not_run", "reason": "sweep_limit"}
+            continue
+        await _judge_record(
+            record, item, [], client, cache, model, base_url, cache_bypass,
+            asr.get((item.id, item.lang)), swept=True,
+        )

@@ -50,6 +50,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--speech-sample", type=int, default=30)
     parser.add_argument("--fail-on-regression", action="store_true")
     parser.add_argument("--judge-consistency-n", type=int, default=30)
+    parser.add_argument(
+        "--judge-sweep-limit",
+        type=int,
+        default=150,
+        help=(
+            "max items with no cheap-check flag that also go to the LLM judge "
+            "(fluent term/mistranslation errors are only visible to it); 0 = candidates only"
+        ),
+    )
     parser.add_argument("--no-speech", action="store_true")
     parser.add_argument("--no-judge", action="store_true")
     parser.add_argument("--no-roundtrip", action="store_true")
@@ -171,7 +180,11 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
         asr_transcripts = asyncio.run(speech())
-    if has_judge_candidates(records):
+    if has_judge_candidates(records) or (
+        args.judge_sweep_limit > 0 and not args.no_judge and any(
+            record.get("terminal_state") == "scored" for record in records
+        )
+    ):
         import asyncio
 
         cache_dir = args.cache_dir or args.out.parent / ".cache" / "bodhan_eval"
@@ -202,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
                         model=LLM_MODEL or "",
                         base_url=LLM_BASE_URL or "",
                         asr_transcripts=asr_transcripts,
+                        sweep_limit=args.judge_sweep_limit,
                     )
                     judge_consistency = await run_judge_consistency(
                         result.items,

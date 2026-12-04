@@ -198,6 +198,8 @@ def write_outputs(
             for record in judge_records
         ),
         "disabled": sum(record["status"] == "disabled" for record in judge_records),
+        "swept": sum(bool(record.get("swept")) for record in judge_records),
+        "sweep_not_run": sum(record["status"] == "not_run" for record in judge_records),
         "consensus_findings": sum(
             record.get("consensus_findings", 0) for record in judge_records
         ),
@@ -263,6 +265,14 @@ def write_outputs(
         f"- Judge: {judge_summary['complete']} complete, "
         f"{judge_summary['unavailable']} unavailable, "
         f"{judge_summary['disabled']} disabled",
+        *(
+            [
+                f"- Judge sweep of unflagged items: {judge_summary['swept']} judged, "
+                f"{judge_summary['sweep_not_run']} not run (over the sweep limit)"
+            ]
+            if judge_summary["swept"] or judge_summary["sweep_not_run"]
+            else []
+        ),
         "",
         "## Targets",
         "",

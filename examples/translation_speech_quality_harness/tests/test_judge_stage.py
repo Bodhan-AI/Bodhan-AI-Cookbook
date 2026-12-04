@@ -315,3 +315,93 @@ async def test_consistency_ignores_samples_where_the_judge_failed(tmp_path) -> N
     )
     assert result["sample_size"] == 0
     assert result["status"] == "partial"
+
+
+def _unflagged(item_id: str) -> dict:
+    record = _record()
+    record["id"] = item_id
+    return record
+
+
+def _item(item_id: str) -> Item:
+    return Item(id=item_id, lang="hi", source="Source text", translation="Translated text")
+
+
+_TERM_FINDING = json.dumps({"findings": [{
+    "category": "term",
+    "severity": "major",
+    "target_quote": "Translated",
+    "source_quote": "Source",
+    "rationale": "Wrong term.",
+}]})
+
+
+@pytest.mark.asyncio
+async def test_unflagged_item_is_swept_and_a_fluent_term_error_is_found() -> None:
+    judge = ScriptedJudge([_TERM_FINDING, _TERM_FINDING])
+    records = [_unflagged("a")]
+
+    await run_judge_stage([_item("a")], records, judge, enabled=True, sweep_limit=5)
+
+    assert len(judge.calls) == 2
+    assert records[0]["judge"]["swept"] is True
+    assert records[0]["judge"]["status"] == "complete"
+    assert [f["category"] for f in records[0]["flags"]] == ["term"]
+    assert records[0]["flags"][0]["detectors"] == ["llm_judge"]
+
+
+@pytest.mark.asyncio
+async def test_sweep_off_by_default_leaves_unflagged_items_untouched() -> None:
+    judge = ScriptedJudge([])
+    records = [_unflagged("a")]
+
+    await run_judge_stage([_item("a")], records, judge, enabled=True)
+
+    assert judge.calls == []
+    assert "judge" not in records[0]
+
+
+@pytest.mark.asyncio
+async def test_sweep_limit_is_deterministic_and_reports_not_run() -> None:
+    judge = ScriptedJudge([json.dumps({"findings": []})] * 2)
+    records = [_unflagged("c"), _unflagged("a"), _unflagged("b")]
+    items = [_item("a"), _item("b"), _item("c")]
+
+    await run_judge_stage(items, records, judge, enabled=True, sweep_limit=2)
+
+    by_id = {r["id"]: r for r in records}
+    assert by_id["a"]["judge"]["status"] == "complete"
+    assert by_id["b"]["judge"]["status"] == "complete"
+    assert by_id["c"]["judge"] == {"status": "not_run", "reason": "sweep_limit"}
+    assert by_id["c"]["terminal_state"] == "scored"
+
+
+@pytest.mark.asyncio
+async def test_candidates_are_judged_before_the_sweep() -> None:
+    judge = ScriptedJudge([json.dumps({"findings": []})] * 2)
+    flagged = _record(_candidate_flag())
+    flagged["id"] = "z"
+    records = [_unflagged("a"), flagged]
+
+    await run_judge_stage(
+        [_item("a"), _item("z")], records, judge, enabled=True, sweep_limit=1,
+    )
+
+    assert "Translated text" in judge.calls[0][1]
+    assert records[1]["judge"]["status"] == "complete"
+    assert not records[1].get("swept")
+    assert records[0]["judge"]["swept"] is True
+
+
+@pytest.mark.asyncio
+async def test_failed_judge_degrades_a_swept_item_without_failing_it() -> None:
+    judge = ScriptedJudge([httpx.ConnectError("down")] * 20)
+    records = [_unflagged("a")]
+
+    await run_judge_stage([_item("a")], records, judge, enabled=True, sweep_limit=5)
+
+    assert records[0]["terminal_state"] == "scored"
+    assert records[0]["failed_checks"] == []
+    assert records[0]["degraded_checks"] == ["judge_unavailable"]
+    assert records[0]["judge"]["status"] == "unavailable"
+    assert records[0]["judge"]["swept"] is True
