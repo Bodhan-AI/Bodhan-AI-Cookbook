@@ -45,9 +45,7 @@ def inject_holdout_text(
         )
 
     if category == "addition":
-        duplication = text.strip()
-        if not duplication:
-            duplication = "दूसरा वाक्य"
+        duplication = text.strip() or item.source.strip()
         position = len(text)
         changed = text + " " + duplication
         return changed, Label(
@@ -71,8 +69,8 @@ def inject_holdout_text(
         if translate is not None:
             changed = translate(perturbed, item.lang)
         else:
-            changed = text + " गलत"
-        start = max(0, len(changed) - min(len(changed), 5))
+            changed = " ".join(reversed(text.split(" ")))
+        start = 0
         return changed, Label(
             category,
             "major",
@@ -117,7 +115,11 @@ def inject_holdout_text(
         words = [word for word in text.split() if word]
         if words:
             position = rng.randrange(len(words))
-            replacement = "प्रतिशब्द"
+            others = sorted({
+                w for other in (pool or []) if other.lang == item.lang and other.id != item.id
+                for w in (other.translation or "").split() if len(w) >= 3 and w.isalpha()
+            })
+            replacement = rng.choice(others) if others else words[position][:-1] or words[position]
             prefix = " ".join(words[:position])
             start = len(prefix) + (1 if prefix else 0)
             words[position] = replacement
@@ -129,14 +131,7 @@ def inject_holdout_text(
                 "injector",
                 {"method": "cross_item_content_term_variant", "injector": "B"},
             )
-        changed = text + " प्रतिशब्द"
-        return changed, Label(
-            category,
-            "major",
-            (len(text), len(changed)),
-            "injector",
-            {"method": "term_insert", "injector": "B"},
-        )
+        return text, Label(category, "major", (0, 0), "injector", {"method": "term_noop", "injector": "B"})
 
     if category == "format":
         if "$" in text:
