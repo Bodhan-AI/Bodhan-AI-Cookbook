@@ -469,3 +469,21 @@ async def test_finished_consistency_summary_is_reused_until_refreshed(tmp_path) 
     fourth_client = ScriptedJudge([empty] * 3)
     await run_judge_consistency(changed, records, fourth_client, cache, **kwargs)
     assert len(fourth_client.calls) == 3
+
+
+@pytest.mark.asyncio
+async def test_failed_consistency_calls_report_their_reason_and_are_not_cached(tmp_path) -> None:
+    import httpx
+
+    items = [Item("item-1", "hi", "Source one", "Translation one")]
+    records = [_record(_candidate_flag())]
+    request = httpx.Request("POST", "https://mock.invalid/v1")
+    boom = httpx.HTTPStatusError("x", request=request, response=httpx.Response(429, request=request))
+    cache = Cache(tmp_path)
+    kwargs = {"model": "mock", "base_url": "https://mock.invalid/v1", "sample_size": 1, "runs": 3}
+    result = await run_judge_consistency(items, records, ScriptedJudge([boom] * 3), cache, **kwargs)
+    assert result["status"] == "partial"
+    assert result["errors"] == {"http_429": 3}
+    retry = ScriptedJudge([json.dumps({"findings": []})] * 3)
+    again = await run_judge_consistency(items, records, retry, cache, **kwargs)
+    assert again["status"] == "ok" and len(retry.calls) == 3

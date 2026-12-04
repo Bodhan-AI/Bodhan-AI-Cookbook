@@ -270,6 +270,7 @@ async def run_judge_consistency(
     flag_agreements: list[bool] = []
     category_agreements: list[bool] = []
     unavailable_count = 0
+    errors: dict[str, int] = {}
     for key in candidate_keys:
         item = item_map.get(key)
         if item is None:
@@ -296,6 +297,9 @@ async def run_judge_consistency(
             )
             repeated.append(result)
             unavailable_count += int(result.unavailable)
+            if result.unavailable:
+                reason = result.error or "unknown"
+                errors[reason] = errors.get(reason, 0) + 1
         if any(result.unavailable for result in repeated):
             continue  # agreement between failed calls is not consistency
         flag_states = [bool(result.findings) for result in repeated]
@@ -320,6 +324,8 @@ async def run_judge_consistency(
         ),
         "unavailable": unavailable_count,
     }
+    if errors:
+        summary["errors"] = dict(sorted(errors.items()))
     if summary_key is not None and summary["status"] == "ok":
         cache.put(summary_key, summary)
     return summary
