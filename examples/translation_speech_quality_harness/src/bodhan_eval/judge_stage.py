@@ -385,18 +385,23 @@ async def run_judge_stage(
         if blind.unavailable:
             _mark_unchecked(record, "unavailable", blind.error)
             continue
-        confirmation = await _cached_judge_item(
-            client,
-            item,
-            cache,
-            model,
-            base_url,
-            "confirmation",
-            candidate_hints=_candidate_hints(candidates),
-            cache_bypass=cache_bypass,
-            asr_transcript=(asr_transcripts or {}).get((item.id, item.lang)),
-            back_translation=record.get("back_translation"),
-        )
+        if blind.findings:
+            confirmation = await _cached_judge_item(
+                client,
+                item,
+                cache,
+                model,
+                base_url,
+                "confirmation",
+                candidate_hints=_candidate_hints(candidates),
+                cache_bypass=cache_bypass,
+                asr_transcript=(asr_transcripts or {}).get((item.id, item.lang)),
+                back_translation=record.get("back_translation"),
+            )
+        else:
+            # Consensus is blind AND confirmation, so a blind pass with no findings already
+            # decides the item. Skipping the second call halves the calls on clean candidates.
+            confirmation = JudgeResult([], 0, blind.suspected_injection, False)
         if confirmation.unavailable:
             _mark_unchecked(record, "unavailable", confirmation.error)
             continue

@@ -49,7 +49,7 @@ def _candidate_flag() -> dict:
 
 
 @pytest.mark.asyncio
-async def test_candidate_runs_blind_and_confirmation_passes_without_downgrading() -> None:
+async def test_empty_blind_pass_skips_the_confirmation_call() -> None:
     deterministic = _candidate_flag()
     item = Item(
         id="item-1",
@@ -58,18 +58,31 @@ async def test_candidate_runs_blind_and_confirmation_passes_without_downgrading(
         translation="Value 200",
         reference="Reference 200",
     )
-    judge = ScriptedJudge([
-        json.dumps({"findings": []}),
-        json.dumps({"findings": []}),
-    ])
+    judge = ScriptedJudge([json.dumps({"findings": []})])
     records = [_record(deterministic)]
 
     await run_judge_stage([item], records, judge, enabled=True)
 
-    assert len(judge.calls) == 2
-    assert all(call[2] == 0.0 for call in judge.calls)
+    assert len(judge.calls) == 1
+    assert judge.calls[0][2] == 0.0
     assert records[0]["flags"] == [deterministic]
     assert records[0]["judge"]["status"] == "complete"
+
+
+@pytest.mark.asyncio
+async def test_blind_finding_triggers_a_confirmation_pass_with_candidate_hints() -> None:
+    item = Item(id="item-1", lang="hi", source="Value 100", translation="Value 200",
+                reference="Reference 200")
+    reply = json.dumps({"findings": [{
+        "category": "mistranslation", "severity": "major", "target_quote": "200",
+        "source_quote": "100", "rationale": "number differs",
+    }]})
+    judge = ScriptedJudge([reply, reply])
+    records = [_record(_candidate_flag())]
+
+    await run_judge_stage([item], records, judge, enabled=True)
+
+    assert len(judge.calls) == 2
     assert "candidate_hints:" in judge.calls[1][1]
     assert "omission" in judge.calls[1][1]
 
