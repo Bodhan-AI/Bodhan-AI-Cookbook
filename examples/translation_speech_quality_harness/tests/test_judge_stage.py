@@ -405,3 +405,41 @@ async def test_failed_judge_degrades_a_swept_item_without_failing_it() -> None:
     assert records[0]["degraded_checks"] == ["judge_unavailable"]
     assert records[0]["judge"]["status"] == "unavailable"
     assert records[0]["judge"]["swept"] is True
+
+
+
+class _DelayedJudge:
+    """Replies by item content, with a different delay per call, so completion order varies."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.in_flight = 0
+        self.peak = 0
+
+    async def chat(self, system: str, user: str, temperature: float = 0.0) -> str:
+        import asyncio
+
+        self.calls += 1
+        self.in_flight += 1
+        self.peak = max(self.peak, self.in_flight)
+        await asyncio.sleep(0.001 * (7 - self.calls % 7))
+        self.in_flight -= 1
+        return _TERM_FINDING if "item-odd" in user else '{"findings": []}'
+
+
+@pytest.mark.asyncio
+async def test_judge_results_do_not_depend_on_concurrency() -> None:
+    import copy
+
+    items = [_item(f"{'item-odd' if n % 2 else 'item-even'}-{n}") for n in range(8)]
+    records = [_unflagged(item.id) for item in items]
+    outputs = []
+    peaks = []
+    for width in (1, 5):
+        run = copy.deepcopy(records)
+        judge = _DelayedJudge()
+        await run_judge_stage(items, run, judge, enabled=True, sweep_limit=8, concurrency=width)
+        outputs.append(run)
+        peaks.append(judge.peak)
+    assert outputs[0] == outputs[1]
+    assert peaks[0] == 1 and 1 < peaks[1] <= 5

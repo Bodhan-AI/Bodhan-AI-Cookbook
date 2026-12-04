@@ -1,3 +1,4 @@
+import asyncio
 import json
 from typing import Any
 
@@ -426,6 +427,7 @@ async def run_judge_stage(
     cache_bypass: bool = False,
     asr_transcripts: dict[tuple[str, str], str] | None = None,
     sweep_limit: int = 0,
+    concurrency: int = 4,
 ) -> None:
     """Judge every candidate item, then sweep unflagged items up to ``sweep_limit`` items.
 
@@ -433,10 +435,19 @@ async def run_judge_stage(
     judge is their only detector and cannot be gated on a cheap-check flag. Candidates are
     judged first so a spent quota never starves them. Unflagged items are swept in
     (id, lang) order, and anything beyond the limit is recorded as ``not_run``, never as clean.
+    Up to ``concurrency`` items are judged at once; each task writes only its own record and
+    the cache and circuit breaker are shared, so results do not depend on completion order.
     """
+    gate = asyncio.Semaphore(max(1, concurrency))
+
+    async def bounded(coro: Any) -> None:
+        async with gate:
+            await coro
+
     item_map = {(item.id, item.lang): item for item in items}
     asr = asr_transcripts or {}
     unflagged: list[dict[str, Any]] = []
+    candidate_jobs: list[Any] = []
     for record in records:
         if record.get("terminal_state") != "scored":
             continue
@@ -461,14 +472,16 @@ async def run_judge_stage(
         if client is None:
             _mark_unchecked(record, "not_configured")
             continue
-        await _judge_record(
+        candidate_jobs.append(bounded(_judge_record(
             record, item, candidates, client, cache, model, base_url, cache_bypass,
             asr.get((item.id, item.lang)), swept=False,
-        )
+        )))
+    await asyncio.gather(*candidate_jobs)
 
     if not enabled or client is None or sweep_limit <= 0:
         return
     unflagged.sort(key=lambda record: (record["id"], record["lang"]))
+    sweep_jobs: list[Any] = []
     for index, record in enumerate(unflagged):
         item = item_map.get((record["id"], record["lang"]))
         if item is None or not item.translation:
@@ -476,7 +489,8 @@ async def run_judge_stage(
         if index >= sweep_limit:
             record["judge"] = {"status": "not_run", "reason": "sweep_limit"}
             continue
-        await _judge_record(
+        sweep_jobs.append(bounded(_judge_record(
             record, item, [], client, cache, model, base_url, cache_bypass,
             asr.get((item.id, item.lang)), swept=True,
-        )
+        )))
+    await asyncio.gather(*sweep_jobs)

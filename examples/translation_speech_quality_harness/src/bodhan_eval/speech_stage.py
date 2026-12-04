@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import tempfile
 import wave
 from contextlib import contextmanager
@@ -130,6 +131,7 @@ async def run_speech_stage(
     speech_sample: int,
     speak_available: bool = True,
     transcribe_available: bool = True,
+    concurrency: int = 4,
 ) -> dict[tuple[str, str], str]:
     transcripts_by_item: dict[tuple[str, str], str] = {}
     items = result.items if isinstance(result, DatasetResult) else result
@@ -160,15 +162,15 @@ async def run_speech_stage(
     if not enabled:
         for item in selected.values():
             record_map[(item.id, item.lang)]["speech"] = {"status": "disabled"}
-        return transcripts_by_item
+        return dict(sorted(transcripts_by_item.items()))
 
-    for key in sorted(selected):
+    async def process(key: tuple[str, str]) -> None:
         item = selected[key]
         record = record_map[key]
         if _is_unusable(record):
-            continue
+            return
         if not item.translation:
-            continue
+            return
         generated = item.audio is None
         record["speech"] = {
             "status": "pending",
@@ -184,7 +186,7 @@ async def run_speech_stage(
                         "reason": "speak_key_not_configured",
                     }
                     _mark_failed(record, "speech:speak_key_not_configured")
-                    continue
+                    return
                 if client is None:
                     record["speech"] = {
                         "status": "unavailable",
@@ -192,7 +194,7 @@ async def run_speech_stage(
                         "reason": "speech_client_not_configured",
                     }
                     _mark_failed(record, "speech:speech_client_not_configured")
-                    continue
+                    return
                 cost = budget.estimate_speak(len(item.translation))
                 if not budget.can_afford(cost):
                     budget.record_skip("speech_generation_budget_limit", cost)
@@ -202,7 +204,7 @@ async def run_speech_stage(
                         "reason": "budget_limit",
                     }
                     _mark_failed(record, "speech:budget_limit")
-                    continue
+                    return
                 language = get_lang(item.lang)
                 if language is None:
                     raise ValueError("unknown_language")
@@ -224,7 +226,7 @@ async def run_speech_stage(
                     wav = to_wav(audio_path)
             else:
                 if item.audio is None:
-                    continue
+                    return
                 wav = to_wav(item.audio)
 
             acoustic_flags = check_speech(item, wav)
@@ -240,7 +242,7 @@ async def run_speech_stage(
                     "reason": "transcribe_key_not_configured",
                 }
                 _mark_failed(record, "speech:transcribe_key_not_configured")
-                continue
+                return
             if client is None:
                 _append_speech_flags(record, acoustic_flags)
                 record["checks_run"] = sorted(
@@ -253,7 +255,7 @@ async def run_speech_stage(
                     "reason": "speech_client_not_configured",
                 }
                 _mark_failed(record, "speech:speech_client_not_configured")
-                continue
+                return
 
             transcripts: list[str] = []
             chunks = chunk_at_silence(wav)
@@ -284,7 +286,7 @@ async def run_speech_stage(
                     "reason": reason,
                 }
                 _mark_failed(record, f"speech:{reason}")
-                continue
+                return
 
             transcript = " ".join(transcripts)
             transcripts_by_item[key] = transcript
@@ -329,4 +331,12 @@ async def run_speech_stage(
                 "reason": reason,
             }
             _mark_failed(record, f"speech:{reason}")
-    return transcripts_by_item
+
+    gate = asyncio.Semaphore(max(1, concurrency))
+
+    async def bounded(key: tuple[str, str]) -> None:
+        async with gate:
+            await process(key)
+
+    await asyncio.gather(*(bounded(key) for key in sorted(selected)))
+    return dict(sorted(transcripts_by_item.items()))

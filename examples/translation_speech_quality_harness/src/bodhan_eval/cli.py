@@ -44,7 +44,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--calibration", type=Path)
     parser.add_argument("--max-cost-inr", type=float, default=50.0)
     parser.add_argument("--cache-dir", type=Path)
-    parser.add_argument("--concurrency", type=int, default=2)
+    parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=4,
+        help="requests in flight for round trip, judge and speech (default 4); results never depend on it",
+    )
     parser.add_argument("--seed", type=int, default=20261119)
     parser.add_argument("--span-ref", choices=("auto", "source", "translation"), default="auto")
     parser.add_argument("--speech-sample", type=int, default=30)
@@ -159,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
                     speech_sample=args.speech_sample,
                     speak_available=bool(BODHAN_SPEAK_KEY),
                     transcribe_available=bool(BODHAN_TRANSCRIBE_KEY),
+                    concurrency=args.concurrency,
                 )
             async with BodhanClient(
                 BODHAN_TRANSLATE_KEY or "",
@@ -177,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
                     speech_sample=args.speech_sample,
                     speak_available=bool(BODHAN_SPEAK_KEY),
                     transcribe_available=bool(BODHAN_TRANSCRIBE_KEY),
+                    concurrency=args.concurrency,
                 )
 
         asr_transcripts = asyncio.run(speech())
@@ -216,6 +223,7 @@ def main(argv: list[str] | None = None) -> int:
                         base_url=LLM_BASE_URL or "",
                         asr_transcripts=asr_transcripts,
                         sweep_limit=args.judge_sweep_limit,
+                        concurrency=args.concurrency,
                     )
                     judge_consistency = await run_judge_consistency(
                         result.items,
