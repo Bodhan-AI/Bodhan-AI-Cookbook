@@ -235,3 +235,23 @@ async def test_judge_consistency_bypasses_cache_and_reports_agreement(tmp_path) 
     assert result["sample_size"] == 2
     assert result["flag_agreement"] == 1.0
     assert result["category_agreement"] == 1.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_confirmed_deterministic_finding_survives_missing_judge(enabled) -> None:
+    confirmed = {**_candidate_flag(), "category": "number", "suppressed_reason": None}
+    candidate = _candidate_flag()
+    records = [_record(confirmed, candidate)]
+
+    await run_judge_stage(
+        [Item("item-1", "hi", "Source 5", "Translation 6")],
+        records,
+        None,
+        enabled=enabled,
+    )
+
+    assert records[0]["terminal_state"] == "scored"
+    assert records[0]["flags"] == [confirmed, candidate]
+    assert records[0]["degraded_checks"] == ["judge_unavailable"]
+    assert records[0]["judge"]["status"] in {"disabled", "not_configured"}

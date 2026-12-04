@@ -100,9 +100,26 @@ def _consensus_findings(
 
 
 def _mark_unchecked(record: dict[str, Any], status: str) -> None:
-    record["terminal_state"] = "failed_checks"
-    record["skipped_reason"] = None
-    record["failed_checks"] = sorted(set(record.get("failed_checks", [])) | {"judge_unavailable"})
+    """Record that the judge could not resolve this item's candidates.
+
+    An item that already carries a confirmed (unsuppressed) deterministic finding stays
+    ``scored``: the judge only adds corroboration, so losing it must not erase a finding
+    the cheap checks already made. Items whose only signals are suppressed candidates stay
+    fail-closed, because without the judge they are unresolved.
+    """
+    has_confirmed = any(
+        not flag.get("suppressed_reason") for flag in record.get("flags", [])
+    )
+    if has_confirmed:
+        record["degraded_checks"] = sorted(
+            set(record.get("degraded_checks", [])) | {"judge_unavailable"}
+        )
+    else:
+        record["terminal_state"] = "failed_checks"
+        record["skipped_reason"] = None
+        record["failed_checks"] = sorted(
+            set(record.get("failed_checks", [])) | {"judge_unavailable"}
+        )
     record["judge"] = {
         "status": status,
         "discarded": 0,
@@ -336,7 +353,8 @@ async def run_judge_stage(
             continue
         if not enabled:
             _mark_unchecked(record, "disabled")
-            record["failed_checks"] = ["judge_disabled_for_candidates"]
+            if record["terminal_state"] == "failed_checks":
+                record["failed_checks"] = ["judge_disabled_for_candidates"]
             continue
         if client is None:
             _mark_unchecked(record, "not_configured")

@@ -99,6 +99,9 @@ def write_outputs(
             "skipped": accounting_skipped,
             "quarantined": len(quarantined_records),
             "failed_checks": len(failed_records),
+            "degraded_scored": sum(
+                bool(record.get("degraded_checks")) for record in item_records
+            ),
         },
         "coverage": {
             "overall": round(scored / total, 6) if total else 0.0,
@@ -142,6 +145,7 @@ def write_outputs(
         f"- Skipped: {summary['skipped']}",
         f"- Coverage: {summary['coverage']['overall']:.6f} ({scored}/{total})",
         f"- Failed checks: {len(failed_records)}",
+        f"- Scored with a degraded stage (e.g. judge off): {summary['accounting']['degraded_scored']}",
         f"- Cost: INR {summary['cost_inr']}",
         f"- Judge: {judge_summary['complete']} complete, "
         f"{judge_summary['unavailable']} unavailable, "

@@ -46,6 +46,7 @@ def test_e2e_ten_items_mock_deterministic(tmp_path: Path):
         "skipped": 0,
         "quarantined": 0,
         "failed_checks": 0,
+        "degraded_scored": 0,
     }
     assert summary["coverage"]["overall"] == 1.0
     for name in ("summary.md", "summary.json", "items.jsonl", "calibration.json"):
@@ -142,6 +143,7 @@ def test_terminal_state_accounting_includes_filtered_and_failed(monkeypatch, tmp
         "skipped": 3,
         "quarantined": 1,
         "failed_checks": 1,
+        "degraded_scored": 0,
     }
     assert accounting["scored"] + accounting["skipped"] + accounting["quarantined"] == 4
     assert summary["coverage"]["overall"] == 0.0
