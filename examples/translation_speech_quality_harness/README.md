@@ -18,8 +18,6 @@ python -m pip install -e .\examples\translation_speech_quality_harness
 Copy `.env.example` to `.env` only for real, opt-in API runs. Tests use `test-key` and mocks.
 From the repository root, run the Cookbook recipe validator with
 `python scripts\validate_recipe.py examples\translation_speech_quality_harness`.
-A recipe-local copy of the same contract checks is in `scripts\validate_recipe.py`
-(`python examples\translation_speech_quality_harness\scripts\validate_recipe.py examples\translation_speech_quality_harness`).
 
 The candidate-triggered LLM judge requires `LLM_BASE_URL`, `LLM_MODEL`, and
 `LLM_API_KEY` in the repository-root `.env`. Use the OpenAI-compatible endpoint
