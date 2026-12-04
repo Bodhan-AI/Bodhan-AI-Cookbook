@@ -271,6 +271,14 @@ def _annotator_metrics(
     span_ref: str = "auto",
 ) -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
+    # Score each annotator only on items it can judge: ones it labelled and ones nobody labelled.
+    # Items carrying another annotator's labels are not clean for this annotator, and flags on
+    # them are not its false positives.
+    items = [
+        item for item in items
+        if not item.labels
+        or all((label.annotator or "unspecified") == annotator for label in item.labels)
+    ]
     for lang in sorted({item.lang for item in items}):
         lang_items = [item for item in items if item.lang == lang]
         labels_by_category: dict[str, list[Label]] = {}
@@ -302,13 +310,7 @@ def _annotator_metrics(
                 len(label_items_by_category.get(category, set())),
                 span_ref,
             )
-        clean_items = [
-            item for item in lang_items
-            if not any(
-                (label.annotator or "unspecified") == annotator
-                for label in item.labels
-            )
-        ]
+        clean_items = [item for item in lang_items if not item.labels]
         false_alarm_items = sum(
             bool(predictions.get((item.id, item.lang), []))
             for item in clean_items

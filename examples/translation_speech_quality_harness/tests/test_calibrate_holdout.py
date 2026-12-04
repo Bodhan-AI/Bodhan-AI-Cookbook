@@ -128,3 +128,21 @@ def test_injector_b_dataset_is_seeded_and_mixed():
         for item in first
         for label in item.labels
     )
+
+
+def test_other_annotators_items_are_not_clean_for_this_annotator():
+    from bodhan_eval.calibrate import _annotator_metrics
+    from bodhan_eval.models import Item, Label
+
+    injected = Item("a", "hi", "src", "tr", labels=[Label("number", "major", (0, 1), "injector")])
+    clean = Item("b", "hi", "src", "tr")
+    predictions = {
+        ("a", "hi"): [{"category": "number", "span": [0, 1], "confidence": 0.95, "modality": "text"}],
+        ("b", "hi"): [],
+    }
+    for annotator in ("self", "injector"):
+        result = _annotator_metrics([injected, clean], predictions, annotator)["hi"]
+        assert result["clean_items"] == 1
+        assert result["false_alarm_items"] == 0
+    # The self annotator has no labelled items here, and the injected item is not its false positive.
+    assert _annotator_metrics([injected, clean], predictions, "self")["hi"]["items"] == 1

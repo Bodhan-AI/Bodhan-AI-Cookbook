@@ -17,6 +17,93 @@ def _write_text(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+_TARGETS = (
+    ("Recall on seeded errors", ">= 80%"),
+    ("Clean items flagged", "<= 10%"),
+    ("Localization (mean span overlap)", ">= 70%"),
+    ("Category correct", ">= 70%"),
+    ("Judge consistency", ">= 90%"),
+)
+
+
+def _ratio(numerator: float, denominator: float) -> float | None:
+    return None if denominator <= 0 else numerator / denominator
+
+
+def _targets_markdown(
+    calibration_result: dict[str, Any] | None,
+    judge_consistency: dict[str, Any] | None,
+) -> list[str]:
+    if calibration_result is None:
+        return ["Held-out label evaluation is unavailable: no labeled calibration dataset was supplied."]
+    lines = [
+        "Held-out test split only. `injector` labels are programmatic errors; `self` labels are hand "
+        "annotations. Status `not measured` means no support, not a pass.",
+        "",
+        "| Annotator | Target | Required | Measured | Support | Status |",
+        "|---|---|---|---:|---:|---|",
+    ]
+    for row in targets_rows(calibration_result, judge_consistency):
+        measured = "—" if row["value"] is None else f"{100 * row['value']:.1f}%"
+        lines.append(
+            f"| {_markdown_text(row['annotator'])} | {row['target']} | {row['required']} | "
+            f"{measured} | {row['support']} | {row['status']} |"
+        )
+    return lines
+
+
+def targets_rows(
+    calibration_result: dict[str, Any] | None,
+    judge_consistency: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """Aggregate held-out label metrics into one row per assignment target, per annotator.
+
+    Missing support is reported as ``not measured``, never as a pass.
+    """
+    rows: list[dict[str, Any]] = []
+    annotators = (calibration_result or {}).get("metrics", {}) or {}
+    for annotator, by_language in sorted(annotators.items()):
+        tp = positives = fa = clean = correct = cat_support = 0
+        overlap_sum = span_support = 0.0
+        for values in by_language.values():
+            for metric in values["per_category"].values():
+                tp += metric["true_positives"]
+                positives += metric["support_positives"]
+                overlap_sum += metric["span_overlap_mean"] * metric["span_support"]
+                span_support += metric["span_support"]
+            fa += values["false_alarm_items"]
+            clean += values["clean_items"]
+            correct += values["category_accuracy"]["correct"]
+            cat_support += values["category_accuracy"]["support"]
+        measured = {
+            "Recall on seeded errors": (_ratio(tp, positives), positives, 0.8, True),
+            "Clean items flagged": (_ratio(fa, clean), clean, 0.1, False),
+            "Localization (mean span overlap)": (_ratio(overlap_sum, span_support), int(span_support), 0.7, True),
+            "Category correct": (_ratio(correct, cat_support), cat_support, 0.7, True),
+        }
+        for name, required in _TARGETS[:4]:
+            value, support, bound, higher = measured[name]
+            status = (
+                "not measured" if value is None
+                else ("met" if (value >= bound if higher else value <= bound) else "missed")
+            )
+            rows.append({"annotator": annotator, "target": name, "required": required,
+                         "value": None if value is None else round(value, 6),
+                         "support": support, "status": status})
+    consistency = judge_consistency or {}
+    agreement = consistency.get("flag_agreement")
+    rows.append({
+        "annotator": "-", "target": _TARGETS[4][0], "required": _TARGETS[4][1],
+        "value": agreement if consistency.get("sample_size") else None,
+        "support": consistency.get("sample_size", 0),
+        "status": (
+            "not measured" if not consistency.get("sample_size")
+            else ("met" if agreement >= 0.9 else "missed")
+        ),
+    })
+    return rows
+
+
 def write_outputs(
     out_dir: Path,
     item_records: list[dict[str, Any]],
@@ -110,6 +197,7 @@ def write_outputs(
         "unchecked": unchecked,
         "reference_scores": reference_summary,
         "judge": judge_summary,
+        "targets": targets_rows(calibration_result, judge_consistency),
         "judge_consistency": (
             judge_consistency
             if judge_consistency is not None
@@ -153,16 +241,7 @@ def write_outputs(
         "",
         "## Targets",
         "",
-        (
-            "Held-out label evaluation is unavailable: no labeled calibration "
-            "dataset was supplied."
-            if calibration_result is None
-            else (
-                "Held-out metrics are reported below. Thresholds remain at "
-                "documented defaults because detector score distributions are not "
-                "yet exposed for tuning."
-            )
-        ),
+        *_targets_markdown(calibration_result, judge_consistency),
         "",
         "## Coverage by language",
         "",
