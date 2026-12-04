@@ -56,6 +56,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fail-on-regression", action="store_true")
     parser.add_argument("--judge-consistency-n", type=int, default=30)
     parser.add_argument(
+        "--refresh-judge-consistency",
+        action="store_true",
+        help="re-measure judge consistency instead of reusing the cached summary",
+    )
+    parser.add_argument(
+        "--judge-concurrency",
+        type=int,
+        default=2,
+        help="judge calls in flight (default 2; free-tier LLM quotas throttle higher widths)",
+    )
+    parser.add_argument(
         "--judge-sweep-limit",
         type=int,
         default=150,
@@ -80,8 +91,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"calibration dataset does not exist: {args.calibration}")
     if args.max_cost_inr < 0:
         parser.error("--max-cost-inr must be non-negative")
-    if args.concurrency < 1:
-        parser.error("--concurrency must be at least 1")
+    if args.concurrency < 1 or args.judge_concurrency < 1:
+        parser.error("--concurrency and --judge-concurrency must be at least 1")
     if args.speech_sample < 0:
         parser.error("--speech-sample must be non-negative")
     langs = {code.strip() for code in args.langs.split(",") if code.strip()}
@@ -223,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
                         base_url=LLM_BASE_URL or "",
                         asr_transcripts=asr_transcripts,
                         sweep_limit=args.judge_sweep_limit,
-                        concurrency=args.concurrency,
+                        concurrency=args.judge_concurrency,
                     )
                     judge_consistency = await run_judge_consistency(
                         result.items,
@@ -234,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
                         base_url=LLM_BASE_URL or "",
                         sample_size=args.judge_consistency_n,
                         runs=3,
+                        refresh=args.refresh_judge_consistency,
                     )
 
             asyncio.run(judge())

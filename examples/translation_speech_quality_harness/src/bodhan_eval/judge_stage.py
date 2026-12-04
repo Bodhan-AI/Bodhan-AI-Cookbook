@@ -214,7 +214,14 @@ async def run_judge_consistency(
     base_url: str,
     sample_size: int,
     runs: int = 3,
+    refresh: bool = False,
 ) -> dict[str, Any]:
+    """Measure whether repeated judge calls agree on a sample of candidate items.
+
+    The measurement deliberately bypasses the per-call cache (a cached call always agrees
+    with itself). The finished summary is cached under the exact sample, so an unchanged
+    rerun reuses it at no cost and the report stays identical; ``refresh`` re-measures.
+    """
     if client is None:
         return {
             "status": "not_configured",
@@ -243,6 +250,22 @@ async def run_judge_consistency(
             "flag_agreement": 0.0,
             "category_agreement": 0.0,
         }
+
+    summary_key = None
+    if cache is not None:
+        summary_key = make_key(
+            "judge_consistency", model, {"base_url": base_url, "runs": max(1, runs)},
+            json.dumps(
+                [
+                    [key[0], key[1], item_map[key].source, item_map[key].translation]
+                    for key in candidate_keys if key in item_map
+                ],
+                ensure_ascii=False, sort_keys=True,
+            ).encode("utf-8"),
+        )
+        reused = None if refresh else cache.get(summary_key)
+        if isinstance(reused, dict) and reused.get("status") == "ok":
+            return reused
 
     flag_agreements: list[bool] = []
     category_agreements: list[bool] = []
@@ -283,7 +306,7 @@ async def run_judge_consistency(
         ]
         category_agreements.append(len(set(category_states)) == 1)
     sample_count = len(flag_agreements)
-    return {
+    summary = {
         "status": "ok" if unavailable_count == 0 and sample_count else "partial",
         "sample_size": sample_count,
         "runs": max(1, runs),
@@ -297,6 +320,9 @@ async def run_judge_consistency(
         ),
         "unavailable": unavailable_count,
     }
+    if summary_key is not None and summary["status"] == "ok":
+        cache.put(summary_key, summary)
+    return summary
 
 
 async def _cached_judge_item(

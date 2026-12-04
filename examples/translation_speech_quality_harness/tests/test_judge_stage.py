@@ -443,3 +443,29 @@ async def test_judge_results_do_not_depend_on_concurrency() -> None:
         peaks.append(judge.peak)
     assert outputs[0] == outputs[1]
     assert peaks[0] == 1 and 1 < peaks[1] <= 5
+
+
+@pytest.mark.asyncio
+async def test_finished_consistency_summary_is_reused_until_refreshed(tmp_path) -> None:
+    items = [Item("item-1", "hi", "Source one", "Translation one")]
+    records = [_record(_candidate_flag())]
+    empty = json.dumps({"findings": []})
+    cache = Cache(tmp_path)
+    kwargs = {"model": "mock", "base_url": "https://mock.invalid/v1", "sample_size": 1, "runs": 3}
+
+    first_client = ScriptedJudge([empty] * 3)
+    first = await run_judge_consistency(items, records, first_client, cache, **kwargs)
+    assert len(first_client.calls) == 3
+
+    second_client = ScriptedJudge([])
+    second = await run_judge_consistency(items, records, second_client, cache, **kwargs)
+    assert second == first and second_client.calls == []
+
+    third_client = ScriptedJudge([empty] * 3)
+    await run_judge_consistency(items, records, third_client, cache, refresh=True, **kwargs)
+    assert len(third_client.calls) == 3
+
+    changed = [Item("item-1", "hi", "Source one", "A different translation")]
+    fourth_client = ScriptedJudge([empty] * 3)
+    await run_judge_consistency(changed, records, fourth_client, cache, **kwargs)
+    assert len(fourth_client.calls) == 3
