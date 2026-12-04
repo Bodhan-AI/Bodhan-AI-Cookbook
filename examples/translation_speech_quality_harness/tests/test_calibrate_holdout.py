@@ -4,6 +4,7 @@ from bodhan_eval.calibrate import (
     leave_one_language_out,
     sweep_category_threshold,
 )
+from bodhan_eval.config import DEFAULT_CALIBRATION_THRESHOLD
 from bodhan_eval.inject_holdout import build_injector_b_dataset, inject_holdout_text
 from bodhan_eval.models import Item, Label
 
@@ -146,3 +147,21 @@ def test_other_annotators_items_are_not_clean_for_this_annotator():
         assert result["false_alarm_items"] == 0
     # The self annotator has no labelled items here, and the injected item is not its false positive.
     assert _annotator_metrics([injected, clean], predictions, "self")["hi"]["items"] == 1
+
+
+def test_sweep_without_any_true_positive_keeps_default_instead_of_disabling_category():
+    items = [
+        Item(
+            id=f"i{index}",
+            lang="hi",
+            source="s",
+            translation="t",
+            labels=[Label(type="term", severity="major", span=[0, 1])] if index < 6 else [],
+        )
+        for index in range(12)
+    ]
+    # The detector found nothing on dev: every threshold scores F0.5 = 0.
+    result = sweep_category_threshold(items, {}, "term")
+    assert result["status"] == "no_signal"
+    assert result["threshold_origin"] == "defaults_not_tuned"
+    assert result["threshold"] == DEFAULT_CALIBRATION_THRESHOLD

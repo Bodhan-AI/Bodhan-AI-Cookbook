@@ -183,12 +183,11 @@
             "threshold_origin": "swept",
             "thresholds": {
               "addition": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 95,
                 "support_positives": 8,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "format": {
                 "f0_5": 1.0,
@@ -214,12 +213,11 @@
                 "threshold_origin": "swept"
               },
               "mistranslation": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 91,
                 "support_positives": 12,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "number": {
                 "f0_5": 1.0,
@@ -230,12 +228,11 @@
                 "threshold_origin": "swept"
               },
               "omission": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 94,
                 "support_positives": 9,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "repetition": {
                 "status": "insufficient_support",
@@ -252,12 +249,11 @@
                 "threshold_origin": "defaults_not_tuned"
               },
               "term": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 90,
                 "support_positives": 13,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               }
             }
           },
@@ -373,12 +369,11 @@
             "threshold_origin": "swept",
             "thresholds": {
               "addition": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 95,
                 "support_positives": 8,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "format": {
                 "f0_5": 1.0,
@@ -404,12 +399,11 @@
                 "threshold_origin": "swept"
               },
               "mistranslation": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 91,
                 "support_positives": 12,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "number": {
                 "f0_5": 1.0,
@@ -420,12 +414,11 @@
                 "threshold_origin": "swept"
               },
               "omission": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 94,
                 "support_positives": 9,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "repetition": {
                 "status": "insufficient_support",
@@ -442,12 +435,11 @@
                 "threshold_origin": "defaults_not_tuned"
               },
               "term": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 90,
                 "support_positives": 13,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               }
             }
           }
@@ -628,12 +620,11 @@
             "threshold_origin": "swept",
             "thresholds": {
               "addition": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 66,
                 "support_positives": 5,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "format": {
                 "f0_5": 1.0,
@@ -658,12 +649,11 @@
                 "threshold_origin": "defaults_not_tuned"
               },
               "mistranslation": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 61,
                 "support_positives": 10,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "number": {
                 "f0_5": 0.757576,
@@ -674,12 +664,11 @@
                 "threshold_origin": "swept"
               },
               "omission": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 66,
                 "support_positives": 5,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "repetition": {
                 "status": "insufficient_support",
@@ -696,12 +685,11 @@
                 "threshold_origin": "defaults_not_tuned"
               },
               "term": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 65,
                 "support_positives": 6,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               }
             }
           },
@@ -817,12 +805,11 @@
             "threshold_origin": "swept",
             "thresholds": {
               "addition": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 66,
                 "support_positives": 5,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "format": {
                 "f0_5": 1.0,
@@ -847,12 +834,11 @@
                 "threshold_origin": "defaults_not_tuned"
               },
               "mistranslation": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 61,
                 "support_positives": 10,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "number": {
                 "f0_5": 0.757576,
@@ -863,12 +849,11 @@
                 "threshold_origin": "swept"
               },
               "omission": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 66,
                 "support_positives": 5,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "repetition": {
                 "status": "insufficient_support",
@@ -885,12 +870,11 @@
                 "threshold_origin": "defaults_not_tuned"
               },
               "term": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 65,
                 "support_positives": 6,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               }
             }
           }
@@ -1071,12 +1055,11 @@
             "threshold_origin": "swept",
             "thresholds": {
               "addition": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 91,
                 "support_positives": 7,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "format": {
                 "f0_5": 1.0,
@@ -1102,12 +1085,11 @@
                 "threshold_origin": "swept"
               },
               "mistranslation": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 84,
                 "support_positives": 14,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "number": {
                 "f0_5": 0.757576,
@@ -1118,12 +1100,11 @@
                 "threshold_origin": "swept"
               },
               "omission": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 88,
                 "support_positives": 10,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "repetition": {
                 "status": "insufficient_support",
@@ -1140,12 +1121,11 @@
                 "threshold_origin": "defaults_not_tuned"
               },
               "term": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 85,
                 "support_positives": 13,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               }
             }
           },
@@ -1198,12 +1178,11 @@
             "threshold_origin": "swept",
             "thresholds": {
               "addition": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 91,
                 "support_positives": 7,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "format": {
                 "f0_5": 1.0,
@@ -1229,12 +1208,11 @@
                 "threshold_origin": "swept"
               },
               "mistranslation": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 84,
                 "support_positives": 14,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "number": {
                 "f0_5": 0.757576,
@@ -1245,12 +1223,11 @@
                 "threshold_origin": "swept"
               },
               "omission": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 88,
                 "support_positives": 10,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               },
               "repetition": {
                 "status": "insufficient_support",
@@ -1267,12 +1244,11 @@
                 "threshold_origin": "defaults_not_tuned"
               },
               "term": {
-                "f0_5": 0.0,
-                "status": "swept",
+                "status": "no_signal",
                 "support_negatives": 85,
                 "support_positives": 13,
-                "threshold": 1.0,
-                "threshold_origin": "swept"
+                "threshold": 0.5,
+                "threshold_origin": "defaults_not_tuned"
               }
             }
           }
@@ -1471,12 +1447,11 @@
               "threshold_origin": "swept",
               "thresholds": {
                 "addition": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 95,
                   "support_positives": 8,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "format": {
                   "f0_5": 1.0,
@@ -1502,12 +1477,11 @@
                   "threshold_origin": "swept"
                 },
                 "mistranslation": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 91,
                   "support_positives": 12,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "number": {
                   "f0_5": 1.0,
@@ -1518,12 +1492,11 @@
                   "threshold_origin": "swept"
                 },
                 "omission": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 94,
                   "support_positives": 9,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "repetition": {
                   "status": "insufficient_support",
@@ -1540,12 +1513,11 @@
                   "threshold_origin": "defaults_not_tuned"
                 },
                 "term": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 90,
                   "support_positives": 13,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 }
               }
             },
@@ -1661,12 +1633,11 @@
               "threshold_origin": "swept",
               "thresholds": {
                 "addition": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 95,
                   "support_positives": 8,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "format": {
                   "f0_5": 1.0,
@@ -1692,12 +1663,11 @@
                   "threshold_origin": "swept"
                 },
                 "mistranslation": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 91,
                   "support_positives": 12,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "number": {
                   "f0_5": 1.0,
@@ -1708,12 +1678,11 @@
                   "threshold_origin": "swept"
                 },
                 "omission": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 94,
                   "support_positives": 9,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "repetition": {
                   "status": "insufficient_support",
@@ -1730,12 +1699,11 @@
                   "threshold_origin": "defaults_not_tuned"
                 },
                 "term": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 90,
                   "support_positives": 13,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 }
               }
             }
@@ -1916,12 +1884,11 @@
               "threshold_origin": "swept",
               "thresholds": {
                 "addition": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 66,
                   "support_positives": 5,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "format": {
                   "f0_5": 1.0,
@@ -1946,12 +1913,11 @@
                   "threshold_origin": "defaults_not_tuned"
                 },
                 "mistranslation": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 61,
                   "support_positives": 10,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "number": {
                   "f0_5": 0.757576,
@@ -1962,12 +1928,11 @@
                   "threshold_origin": "swept"
                 },
                 "omission": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 66,
                   "support_positives": 5,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "repetition": {
                   "status": "insufficient_support",
@@ -1984,12 +1949,11 @@
                   "threshold_origin": "defaults_not_tuned"
                 },
                 "term": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 65,
                   "support_positives": 6,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 }
               }
             },
@@ -2105,12 +2069,11 @@
               "threshold_origin": "swept",
               "thresholds": {
                 "addition": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 66,
                   "support_positives": 5,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "format": {
                   "f0_5": 1.0,
@@ -2135,12 +2098,11 @@
                   "threshold_origin": "defaults_not_tuned"
                 },
                 "mistranslation": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 61,
                   "support_positives": 10,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "number": {
                   "f0_5": 0.757576,
@@ -2151,12 +2113,11 @@
                   "threshold_origin": "swept"
                 },
                 "omission": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 66,
                   "support_positives": 5,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "repetition": {
                   "status": "insufficient_support",
@@ -2173,12 +2134,11 @@
                   "threshold_origin": "defaults_not_tuned"
                 },
                 "term": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 65,
                   "support_positives": 6,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 }
               }
             }
@@ -2359,12 +2319,11 @@
               "threshold_origin": "swept",
               "thresholds": {
                 "addition": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 91,
                   "support_positives": 7,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "format": {
                   "f0_5": 1.0,
@@ -2390,12 +2349,11 @@
                   "threshold_origin": "swept"
                 },
                 "mistranslation": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 84,
                   "support_positives": 14,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "number": {
                   "f0_5": 0.757576,
@@ -2406,12 +2364,11 @@
                   "threshold_origin": "swept"
                 },
                 "omission": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 88,
                   "support_positives": 10,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "repetition": {
                   "status": "insufficient_support",
@@ -2428,12 +2385,11 @@
                   "threshold_origin": "defaults_not_tuned"
                 },
                 "term": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 85,
                   "support_positives": 13,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 }
               }
             },
@@ -2486,12 +2442,11 @@
               "threshold_origin": "swept",
               "thresholds": {
                 "addition": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 91,
                   "support_positives": 7,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "format": {
                   "f0_5": 1.0,
@@ -2517,12 +2472,11 @@
                   "threshold_origin": "swept"
                 },
                 "mistranslation": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 84,
                   "support_positives": 14,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "number": {
                   "f0_5": 0.757576,
@@ -2533,12 +2487,11 @@
                   "threshold_origin": "swept"
                 },
                 "omission": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 88,
                   "support_positives": 10,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 },
                 "repetition": {
                   "status": "insufficient_support",
@@ -2555,12 +2508,11 @@
                   "threshold_origin": "defaults_not_tuned"
                 },
                 "term": {
-                  "f0_5": 0.0,
-                  "status": "swept",
+                  "status": "no_signal",
                   "support_negatives": 85,
                   "support_positives": 13,
-                  "threshold": 1.0,
-                  "threshold_origin": "swept"
+                  "threshold": 0.5,
+                  "threshold_origin": "defaults_not_tuned"
                 }
               }
             }
@@ -3241,12 +3193,11 @@
     "threshold_status": "swept",
     "thresholds": {
       "addition": {
-        "f0_5": 0.0,
-        "status": "swept",
+        "status": "no_signal",
         "support_negatives": 58,
         "support_positives": 5,
-        "threshold": 1.0,
-        "threshold_origin": "swept"
+        "threshold": 0.5,
+        "threshold_origin": "defaults_not_tuned"
       },
       "format": {
         "status": "insufficient_support",
@@ -3270,12 +3221,11 @@
         "threshold_origin": "defaults_not_tuned"
       },
       "mistranslation": {
-        "f0_5": 0.0,
-        "status": "swept",
+        "status": "no_signal",
         "support_negatives": 53,
         "support_positives": 10,
-        "threshold": 1.0,
-        "threshold_origin": "swept"
+        "threshold": 0.5,
+        "threshold_origin": "defaults_not_tuned"
       },
       "number": {
         "f0_5": 1.0,
@@ -3286,12 +3236,11 @@
         "threshold_origin": "swept"
       },
       "omission": {
-        "f0_5": 0.0,
-        "status": "swept",
+        "status": "no_signal",
         "support_negatives": 55,
         "support_positives": 8,
-        "threshold": 1.0,
-        "threshold_origin": "swept"
+        "threshold": 0.5,
+        "threshold_origin": "defaults_not_tuned"
       },
       "repetition": {
         "status": "insufficient_support",
@@ -3308,12 +3257,11 @@
         "threshold_origin": "defaults_not_tuned"
       },
       "term": {
-        "f0_5": 0.0,
-        "status": "swept",
+        "status": "no_signal",
         "support_negatives": 57,
         "support_positives": 6,
-        "threshold": 1.0,
-        "threshold_origin": "swept"
+        "threshold": 0.5,
+        "threshold_origin": "defaults_not_tuned"
       }
     },
     "warnings": []
@@ -3322,12 +3270,11 @@
   "thresholds": {
     "categories": {
       "addition": {
-        "f0_5": 0.0,
-        "status": "swept",
+        "status": "no_signal",
         "support_negatives": 58,
         "support_positives": 5,
-        "threshold": 1.0,
-        "threshold_origin": "swept"
+        "threshold": 0.5,
+        "threshold_origin": "defaults_not_tuned"
       },
       "format": {
         "status": "insufficient_support",
@@ -3351,12 +3298,11 @@
         "threshold_origin": "defaults_not_tuned"
       },
       "mistranslation": {
-        "f0_5": 0.0,
-        "status": "swept",
+        "status": "no_signal",
         "support_negatives": 53,
         "support_positives": 10,
-        "threshold": 1.0,
-        "threshold_origin": "swept"
+        "threshold": 0.5,
+        "threshold_origin": "defaults_not_tuned"
       },
       "number": {
         "f0_5": 1.0,
@@ -3367,12 +3313,11 @@
         "threshold_origin": "swept"
       },
       "omission": {
-        "f0_5": 0.0,
-        "status": "swept",
+        "status": "no_signal",
         "support_negatives": 55,
         "support_positives": 8,
-        "threshold": 1.0,
-        "threshold_origin": "swept"
+        "threshold": 0.5,
+        "threshold_origin": "defaults_not_tuned"
       },
       "repetition": {
         "status": "insufficient_support",
@@ -3389,12 +3334,11 @@
         "threshold_origin": "defaults_not_tuned"
       },
       "term": {
-        "f0_5": 0.0,
-        "status": "swept",
+        "status": "no_signal",
         "support_negatives": 57,
         "support_positives": 6,
-        "threshold": 1.0,
-        "threshold_origin": "swept"
+        "threshold": 0.5,
+        "threshold_origin": "defaults_not_tuned"
       }
     },
     "origin": "swept",

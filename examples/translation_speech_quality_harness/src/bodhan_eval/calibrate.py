@@ -396,6 +396,17 @@ def sweep_category_threshold(
         )
         if f05 > best[0] or (f05 == best[0] and threshold > best[1]):
             best = (f05, threshold)
+    if best[0] <= 0.0:
+        # No threshold yields a single true positive on dev, so the sweep has no evidence.
+        # Ties would otherwise pick 1.0 and silently switch the category off on the test
+        # split; keep the documented default instead and say so.
+        return {
+            "status": "no_signal",
+            "threshold_origin": "defaults_not_tuned",
+            "threshold": DEFAULT_CALIBRATION_THRESHOLD,
+            "support_positives": positives,
+            "support_negatives": negatives,
+        }
     return {
         "status": "swept",
         "threshold_origin": "swept",
