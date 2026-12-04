@@ -5,6 +5,7 @@ from typing import Protocol
 from ..audio import WavData, silence_stats, voiced_regions
 from ..config import CHECK_DEFAULTS, CHECK_THRESHOLDS
 from ..models import Flag, Item
+from .speech_asr import asr_alignment_flags
 
 
 class Transcriber(Protocol):
@@ -109,6 +110,8 @@ def check_speech(
                 confidence=CHECK_DEFAULTS["confidence"]["speech_duration"],
             ))
             break
+    if transcript is not None and not suspected_hallucination:
+        flags.extend(asr_alignment_flags(item.translation, transcript, wav))
     return flags
 
 

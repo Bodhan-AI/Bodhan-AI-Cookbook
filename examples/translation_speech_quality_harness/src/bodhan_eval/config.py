@@ -59,6 +59,38 @@ CHECK_THRESHOLDS: dict[str, CheckThreshold] = {
         "value": 5.0,
         "origin": "Conservative spoken-word rate cap for corroborating ASR repetition.",
     },
+    "speech_min_ref_words": {
+        "value": 4,
+        "origin": "Documented default: below this many expected words a WER alignment is too coarse to trust.",
+    },
+    "speech_omission_min_run": {
+        "value": 3,
+        "origin": "Documented default: a deleted run of at least this many consecutive words is not ordinary ASR noise.",
+    },
+    "speech_omission_tail_min_run": {
+        "value": 2,
+        "origin": "Documented default: a deleted run at the very end of the utterance is reported from this many words, since truncation loses the end of the audio.",
+    },
+    "speech_omission_fraction": {
+        "value": 0.2,
+        "origin": "Documented default: a deleted run covering at least this share of the expected words is strong evidence.",
+    },
+    "speech_garbled_wer": {
+        "value": 0.8,
+        "origin": "Documented default: word error rate at or above this is far beyond normal Indic ASR error.",
+    },
+    "speech_clipping_fraction": {
+        "value": 0.005,
+        "origin": "Documented default: share of samples at full scale that counts as audible clipping.",
+    },
+    "speech_abrupt_end_s": {
+        "value": 0.05,
+        "origin": "Documented default: voiced audio running to within this many seconds of the file end suggests a cut-off.",
+    },
+    "speech_abrupt_window_s": {
+        "value": 0.25,
+        "origin": "Documented default: width of the audio window reported for an abrupt end.",
+    },
     "roundtrip_match_floor": {
         "value": 0.2,
         "origin": "Documented default: minimum token F-score for two sentences to anchor the monotone alignment.",
@@ -99,6 +131,9 @@ CHECK_DEFAULTS: dict[str, dict[str, float]] = {
         "roundtrip": 0.55,
         "speech_silence": 0.8,
         "speech_duration": 0.5,
+        "speech_asr_alignment": 0.6,
+        "speech_abrupt_end": 0.5,
+        "speech_clipping": 0.5,
     },
 }
 

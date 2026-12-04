@@ -54,7 +54,8 @@ async def test_empty_and_wrong_script_transcripts_do_not_crash():
     wrong_script_flags = await check_speech_with_transcriber(
         item, wav, b"wav", ScriptedTranscriber("This is an unrelated English sentence.")
     )
-    assert empty_flags == []
+    # An empty transcript is ambiguous: no confirmed finding, at most a suppressed candidate.
+    assert all(flag.suppressed_reason for flag in empty_flags)
     assert all(flag.category != "speech_omission" for flag in wrong_script_flags)
 
 
