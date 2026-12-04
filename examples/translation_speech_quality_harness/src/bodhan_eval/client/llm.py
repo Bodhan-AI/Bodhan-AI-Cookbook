@@ -7,6 +7,7 @@ from ..cache import Cache
 
 MAX_ATTEMPTS = 6
 MAX_BACKOFF_S = 60.0
+CIRCUIT_OPEN_AFTER = 3  # consecutive calls that exhausted every retry on a rate limit
 _RETRYABLE = {408, 409, 425, 429, 500, 502, 503, 504}
 
 
@@ -20,6 +21,10 @@ def _retry_delay(response: httpx.Response | None, attempt: int) -> float:
             except ValueError:
                 pass
     return min(MAX_BACKOFF_S, 2.0 ** (attempt + 1))
+
+
+class RateLimitCircuitOpen(httpx.HTTPError):
+    """Raised without a request once the provider has refused several calls after full backoff."""
 
 
 class LLMClient:
@@ -42,6 +47,7 @@ class LLMClient:
         self.cache = cache
         self.sleep = sleep or asyncio.sleep
         self.max_attempts = max(1, max_attempts)
+        self.exhausted_streak = 0
         self.http = httpx.AsyncClient(
             base_url=self.base_url,
             timeout=60,
@@ -58,6 +64,12 @@ class LLMClient:
         """One chat completion. Rate limits (429), 5xx and transport errors are retried with
         backoff; other 4xx (bad key, bad model) fail immediately. Free-tier providers rate-limit
         a sequential judge, so without this most candidates came back unavailable."""
+        if self.exhausted_streak >= CIRCUIT_OPEN_AFTER:
+            # The provider has refused several calls in a row after full backoff: a quota, not a
+            # burst. Fail fast so the run finishes and reports the judge as unavailable.
+            raise RateLimitCircuitOpen(
+                f"LLM provider rate-limited {self.exhausted_streak} consecutive calls; giving up"
+            )
         payload = {
             "model": self.model,
             "messages": [
@@ -85,6 +97,10 @@ class LLMClient:
                 continue
             break
         assert response is not None
+        if response.status_code in _RETRYABLE:
+            self.exhausted_streak += 1
+        else:
+            self.exhausted_streak = 0
         response.raise_for_status()
         body = response.json()
         choices = body.get("choices") if isinstance(body, dict) else None

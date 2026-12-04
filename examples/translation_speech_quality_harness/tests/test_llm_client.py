@@ -80,3 +80,37 @@ async def test_transport_errors_are_retried(tmp_path):
     client, delays = _client(handler, tmp_path)
     assert await client.chat("s", "u") == "hello"
     assert delays == [2.0]
+
+
+@pytest.mark.asyncio
+async def test_circuit_opens_after_repeated_exhaustion_and_stops_sending(tmp_path):
+    from bodhan_eval.client.llm import CIRCUIT_OPEN_AFTER, RateLimitCircuitOpen
+
+    sent = []
+
+    def handler(request):
+        sent.append(1)
+        return httpx.Response(429)
+
+    client, delays = _client(handler, tmp_path, attempts=2)
+    for _ in range(CIRCUIT_OPEN_AFTER):
+        with pytest.raises(httpx.HTTPStatusError):
+            await client.chat("s", "u")
+    before = len(sent)
+    with pytest.raises(RateLimitCircuitOpen):
+        await client.chat("s", "u")
+    assert len(sent) == before  # no request, no wait
+
+
+@pytest.mark.asyncio
+async def test_success_resets_the_streak(tmp_path):
+    state = {"n": 0}
+
+    def handler(request):
+        state["n"] += 1
+        return httpx.Response(200, json=OK) if state["n"] % 2 == 0 else httpx.Response(429)
+
+    client, _ = _client(handler, tmp_path, attempts=2)
+    for _ in range(6):
+        assert await client.chat("s", "u") == "hello"
+    assert client.exhausted_streak == 0
