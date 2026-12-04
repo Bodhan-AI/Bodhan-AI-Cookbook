@@ -41,7 +41,10 @@ flowchart TD
     G --> T[Tier 0, free: numbers, script/language,<br/>format skeleton vs source, per-language length outlier]
     T --> RT[Tier 1: back-translate each translation sentence,<br/>align to source sentences, token recall/precision<br/>vs per-language cutoffs]
     RT --> K{Candidate or ambiguity?<br/>suppressed length flag,<br/>addition/omission/term/mistranslation}
-    K -- no --> R[Record flags]
+    K -- no --> W{Within --judge-sweep-limit?}
+    W -- yes --> J
+    W -- no --> N[Record judge: not_run, never clean]
+    N --> R[Record flags]
     K -- yes --> J{Judge configured<br/>and budget left?}
     J -- no --> U[Mark unchecked, record why]
     J -- yes --> J1[Blind pass, then confirmation pass]
@@ -53,6 +56,9 @@ flowchart TD
     SP -- no --> E[Report]
     AU --> E
 ```
+
+Candidates are judged first, then unflagged items are swept in (id, lang) order up to the limit, so a spent LLM
+quota never starves a candidate. Judge and speech work runs up to `--judge-concurrency` / `--concurrency` items at once.
 
 Costly steps (Indic-Speak synthesis, Indic-Transcribe, the LLM judge) run only on a deliberate sample
 or on candidates. Before each call the budget estimates the cost; when the cap would be exceeded the
@@ -117,17 +123,29 @@ metadata is in a separate `run_meta.json`. A rerun from cache is byte-identical 
 rows, unknown languages, missing ffmpeg, API errors and budget exhaustion never stop the run; each is
 counted and reported.
 
-## Known limitations (not implemented or not measured)
+## Known limitations (measured or not implemented)
 
-- **Round-trip recall is not yet measured on real Bodhan output.** The check and its cutoff logic are unit
-  tested and a synthetic-noise property test bounds false alarms (<= 10%) and requires gross-error
-  detection (>= 45%); the live recall/false-alarm numbers need a run with `BODHAN_TRANSLATE_KEY`.
-- Back-translation is lexical (stemmed content tokens). A faithful paraphrase can score low and a
-  meaning-flipping edit that keeps the words (negation) can score high; the judge and the number check
-  exist to cover that, and a single round-trip signal is never reported without corroboration unless the
-  coverage is extremely low.
+Measured on the 136-item demo dataset, held-out split, `gemini-3.5-flash-lite` judge (see `sample_report_live/`):
+
+- **Recall on seeded errors is 74.2% (23/31), below the 80% target.** Every addition, format, language, number
+  and omission error was found; **0/5 term and 0/3 mistranslation errors were**. These are fluent errors with the
+  right length, script and numbers, so only the judge can see them, and the small free-tier judge model does not.
+  A stronger judge model is the straightforward fix; the harness does not depend on which one is used.
+  Swapping to `gemini-3.1-flash-lite` raised recall by one item (24/31) but raised clean-item false alarms to
+  9.7%, dropped category accuracy to 64% and hand-label recall to 9.1%, so it was not adopted.
+- Recall on the 11 hand-labelled held-out items is 27.3%. The sample is tiny; the intervals are wide.
+- Judge consistency is 93.3% on 30 candidates over three runs (flag agreement); on a second model it was 100% on
+  flags and 90% on categories.
+- Back-translation is lexical (stemmed content tokens). A faithful paraphrase can score low and a meaning-flipping
+  edit that keeps the words (negation) can score high; the judge and the number check exist to cover that, and a
+  single round-trip signal is never reported without corroboration unless the coverage is extremely low.
+- Not measured: speech synthesis and back-transcription against live Indic-Speak and Indic-Transcribe (the Speak key
+  returned 401 during testing); the speech checks are unit tested on synthetic audio only. The runtime and cost of
+  200 items times three languages with speech is not measured; judge and speech stages run up to `--concurrency`
+  items at once, but the judge's free-tier quota, not the harness, sets the wall time.
 - Audio spans from the ASR alignment are proportional estimates, not timestamps.
-- Localization is matched at IoU >= 0.3; the brief's 70% overlap target is not enforced as a match threshold.
-- The judge's accuracy and consistency are not measured until a run with an LLM key and
-  `--judge-consistency-n`; the summary says `not measured`, never a pass.
-- Only the round trip back-translates concurrently; judge and speech stages run sequentially.
+- Localization is matched at IoU >= 0.3, or by containment for omission labels that mark a point; the brief's 70%
+  overlap target is reported as a metric, not enforced as a match threshold.
+- Only Hindi, Tamil and Bengali are measured. Other languages run through the same checks but have no labels.
+- A free-tier LLM can rate-limit mid-run. The run never fails: affected items are marked `judge_unavailable` and
+  a rerun fills them from the cache.

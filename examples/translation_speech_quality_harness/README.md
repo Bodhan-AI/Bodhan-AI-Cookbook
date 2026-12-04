@@ -1,10 +1,41 @@
 # Bodhan Translation and Speech Quality Harness
 
-A deterministic, cacheable quality harness for Indic-Translate and Indic-Speak outputs.
+`python -m bodhan_eval` finds and explains quality problems in Bodhan Indic-Translate and Indic-Speak output
+(omission, addition, mistranslation, wrong term, number errors, wrong script, broken Markdown/LaTeX, and speech
+truncation, repetition and garbling) and writes a deterministic, cacheable report. Only Bodhan models translate,
+synthesise and transcribe; an LLM judge reads English and never writes Indic text; no learned quality-estimation
+model is used.
+
+- Design, diagrams, checks, judge rubric, calibration: [DESIGN.md](DESIGN.md) · decisions: [DECISIONS.md](DECISIONS.md)
+- Offline sample report (no keys, zero cost): [sample_report/](sample_report/summary.md)
+- Live sample report (round trip + judge, held-out metrics): [sample_report_live/](sample_report_live/summary.md)
+- Demo video (5 min or less): DEMO_VIDEO_URL
+
+## What it checks
+
+| Check | Cost tier | Finds |
+|---|---|---|
+| numbers, script/language, format skeleton, length outlier | 0 (free) | wrong or missing numbers, untranslated text, broken Markdown/LaTeX/tables, length outliers |
+| round trip | 1 (Indic-Translate) | omissions, additions, mistranslation, by back-translating and aligning sentences |
+| speech acoustic and ASR | 0 and 2 (Indic-Speak, Indic-Transcribe) | silence, clipping, repetition, truncation, garbling |
+| LLM judge | 3 (your LLM) | fluent term and mistranslation errors; confirms candidates with a blind and a confirmation pass |
+
+Languages: Hindi, Tamil and Bengali are measured; every language in Bodhan's Indic-Translate/Indic-Speak
+rules (22 plus English) is in the language table. A well-formed language code that is not in the table is
+processed by the script-independent checks instead of being rejected.
 
 ## Setup
 
-From the repository root on Windows:
+Python 3.11 or newer. From the repository root (macOS/Linux):
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install -r examples/translation_speech_quality_harness/requirements.txt \
+  -r examples/translation_speech_quality_harness/requirements-dev.txt
+python -m pip install -e examples/translation_speech_quality_harness
+```
+
+On Windows PowerShell:
 
 ```powershell
 $env:PYTHONUTF8="1"
@@ -15,30 +46,75 @@ python -m pip install -r examples\translation_speech_quality_harness\requirement
 python -m pip install -e .\examples\translation_speech_quality_harness
 ```
 
-Copy `.env.example` to `.env` only for real, opt-in API runs. Tests use `test-key` and mocks.
-From the repository root, run the Cookbook recipe validator with
-`python scripts\validate_recipe.py examples\translation_speech_quality_harness`.
+Keys go in a `.env` file in the directory you run from (it is git-ignored; never commit it). Copy
+`.env.example` and fill in the values you have:
 
-The candidate-triggered LLM judge requires `LLM_BASE_URL`, `LLM_MODEL`, and
-`LLM_API_KEY` in the repository-root `.env`. Use the OpenAI-compatible endpoint
-and model name provided by your chosen LLM service. It runs a blind pass followed
-by a candidate-confirmation pass; if it is unavailable or not configured, items
-requiring judge confirmation are reported as unchecked. Validated judge findings
-are cached; unvalidated raw replies are not written to the cache. Use `--no-judge`
-to explicitly disable the judge.
-Any OpenAI-compatible chat-completions provider works. Set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for your provider (for Google's OpenAI-compatible endpoint,
-list the models your key can use and put one of them in `LLM_MODEL`).
+| Variable | Used for |
+|---|---|
+| `BODHAN_TRANSLATE_KEY` | round trip and `--generate` (Indic-Translate) |
+| `BODHAN_SPEAK_KEY` | sampled speech synthesis (Indic-Speak) |
+| `BODHAN_TRANSCRIBE_KEY` | back-transcription (Indic-Transcribe) |
+| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | the judge; any OpenAI-compatible chat endpoint, for example Google's Gemini endpoint with a free-tier model (tested with `gemini-3.5-flash-lite`) |
+
+A missing key never aborts a run: the affected stage is marked unavailable and the report says so. With no keys
+at all the free checks still run. `ffmpeg` is needed for non-WAV audio; without it speech checks are skipped
+with a reason.
 
 ## Run
 
-```powershell
-$env:PYTHONUTF8="1"
-python -m bodhan_eval --dataset examples/translation_speech_quality_harness/data/demo.jsonl --langs hi --out report --max-cost-inr 50
+Offline, no keys, zero cost (this regenerates `sample_report/` byte for byte):
+
+```bash
+python -m bodhan_eval --dataset examples/translation_speech_quality_harness/data/demo.jsonl --langs hi,ta,bn \
+  --out report --calibration examples/translation_speech_quality_harness/data/demo.jsonl \
+  --no-judge --no-speech --no-roundtrip --max-cost-inr 0
 ```
 
-The CLI requires `--dataset`, `--langs`, and `--out`. Optional flags include `--generate`, `--baseline`, `--calibration`, `--cache-dir`, `--concurrency`, `--seed`, `--span-ref`, `--speech-sample`, `--judge-consistency-n`, `--judge-sweep-limit`, `--no-speech`, `--no-judge`, `--no-roundtrip`, and `--fail-on-regression`.
+Full run (round trip and judge; add `--no-speech` until your Speak and Transcribe keys work):
 
-With `--generate`, rows missing a translation are sent to Bodhan Indic-Translate using `BODHAN_TRANSLATE_KEY`; existing translations are preserved. The run retries one truncated response with a larger output cap, then records an explicit failed/unchecked state if it remains truncated or the request fails. Calls are charged against `--max-cost-inr` using the requested output-token cap and cached under the selected cache directory.
+```bash
+python -m bodhan_eval --dataset examples/translation_speech_quality_harness/data/demo.jsonl --langs hi,ta,bn \
+  --out report --calibration examples/translation_speech_quality_harness/data/demo.jsonl \
+  --max-cost-inr 50 --no-speech
+```
+
+Run it again and the report is byte-identical at zero cost, because every Bodhan and judge response is cached by
+exact input (`--cache-dir`, default `.cache`). Useful flags: `--generate` (translate rows that have none),
+`--baseline` and `--fail-on-regression` (diff two runs), `--speech-sample`, `--concurrency` (default 4, round trip
+and speech), `--judge-concurrency` (default 2; free-tier LLM quotas throttle higher), `--judge-sweep-limit`,
+`--judge-consistency-n`, `--refresh-judge-consistency`, `--no-speech`, `--no-judge`, `--no-roundtrip`.
+
+Output in `--out`: `summary.md` and `summary.json` (Targets table first), `items.jsonl` (every flag with evidence,
+span and the decisions taken), `calibration.json`, `diff.md` with `--baseline`, `run_meta.json` (timings, kept
+apart so the other files stay deterministic).
+
+## Tests
+
+```bash
+cd examples/translation_speech_quality_harness
+python -m ruff check . && python -m pytest tests -q
+```
+
+Tests are hermetic: they blank every API key and use mocks. From the repository root, `make check` runs the
+Cookbook validator.
+
+## Results
+
+Held-out test split, `gemini-3.5-flash-lite` judge, 136-item demo dataset (hi 65, ta 38, bn 33). The full table
+and per-category, per-language intervals are in [sample_report_live/summary.md](sample_report_live/summary.md).
+
+| Annotator | Target | Required | Measured | Support |
+|---|---|---|---:|---:|
+| injector | Recall on seeded errors | >= 80% | **74.2% (missed)** | 31 |
+| injector | Clean items flagged | <= 10% | 3.2% (met) | 31 |
+| injector | Localization (span overlap) | >= 70% | 100% (met) | 23 |
+| injector | Category correct | >= 70% | 78.3% (met) | 23 |
+| self (hand labels) | Recall on seeded errors | >= 80% | **27.3% (missed)** | 11 |
+| - | Judge consistency | >= 90% | 93.3% (met) | 30 |
+
+Per category (injector, held-out): addition 5/5, format 6/6, language 6/6, number 3/3, omission 3/3, but
+**term 0/5 and mistranslation 0/3**. Fluent terminology and meaning errors are the weak spot; see DESIGN.md.
+Samples are small (31 injected, 11 hand-labelled), so read the Wilson intervals, not the point values.
 
 ### Prepare human labels
 
@@ -97,16 +173,7 @@ docker run --rm -v "${PWD}:/work" bodhan-eval --dataset /work/data/demo.jsonl --
 
 Ffmpeg is required for non-WAV inputs and speech conversion. If it is absent, speech checks are skipped with an actionable reason.
 
-## Add a check in 10 minutes
-
-1. Add a check function in `src/bodhan_eval/checks/` using `_template.py` as a starting point.
-2. Decorate it with `@register_check(name=..., categories=[...], modality="text"|"speech", cost_tier=0|1|2|3)`.
-3. Accept `(item, stats)` and return `list[Flag]`; include evidence and a detector name.
-4. Add a focused test, then run Ruff and the complete test suite.
-
-The pipeline discovers registered checks, sorts them by cost tier, and logs each scheduled check in the per-item `decisions` field.
-
-## Design, status and known limitations
+## Data
 
 `data/demo.jsonl` has 136 items (hi 65, ta 38, bn 33): 56 clean IN22-Gen reference rows, 56 corrupted copies
 (one programmatic error per row across omission, addition, mistranslation, number, term, format and language;
@@ -114,23 +181,17 @@ annotator `injector`) and 24 rows carrying hand labels (annotator `self`). Rebui
 `python scripts/build_injected_demo.py --input data/labels_self.jsonl --out data/demo.jsonl`. Indic text is only
 ever re-used from real translations; the injector authors none.
 
-`sample_report/` is the offline report for that file (`--no-judge --no-speech --no-roundtrip`, zero cost):
+## Cost and runtime
 
-```powershell
-python -m bodhan_eval --dataset examples/translation_speech_quality_harness/data/demo.jsonl --langs hi,ta,bn `
-  --out report --calibration examples/translation_speech_quality_harness/data/demo.jsonl `
-  --no-judge --no-speech --no-roundtrip --max-cost-inr 0
-```
+Measured on the demo dataset with the live round trip and judge: round trip 136 items cost INR 0.69 (about
+INR 0.51 per 100 items); the judge ran on a free-tier LLM at no cost. Wall time is dominated by the free-tier judge
+rate limit, not by Bodhan. Speech is capped at `--speech-sample` items (default 30) whatever the dataset size; at
+about 156 characters per translation that is roughly INR 3.3 per run for 30 samples (synthesis INR 6 per 10k
+characters, transcription INR 0.10 per minute, assuming about 10 s of audio per sample). **This speech figure is an
+estimate from the published prices; speech has not been run live.**
 
-For the full run (round trip with `BODHAN_TRANSLATE_KEY`, judge with the `LLM_*` variables), drop the three `--no-*`
-flags and set a budget; the summary's **Targets** table then shows measured recall, clean-item false alarms,
-localization, category accuracy and judge consistency against the assignment's targets, each marked met, missed or
-not measured.
+## Known limitations
 
-See [DESIGN.md](DESIGN.md) for the architecture diagram, the dataset-to-report flow chart, one line per
-check, the judge rubric, calibration and how results combine.
-
-Honest status of the offline report: free checks alone catch the deterministic categories (number, language,
-format) and miss the semantic ones (mistranslation, term, omission, addition), which need the round trip and
-the judge; read the Targets table in `sample_report/summary.md` for the exact held-out numbers. See DESIGN.md
-"Known limitations" for what is implemented but not yet measured on live Bodhan output.
+See "Known limitations" in [DESIGN.md](DESIGN.md): recall is below target on term and mistranslation errors, the
+hand-label sample is small, speech checks have not been exercised against live Indic-Speak/Transcribe, and the
+200-items-times-three-languages-with-speech runtime is not measured.
