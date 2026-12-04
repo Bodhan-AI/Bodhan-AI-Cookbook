@@ -69,7 +69,7 @@ CHECK_THRESHOLDS: dict[str, CheckThreshold] = {
     },
     "speech_omission_tail_min_run": {
         "value": 2,
-        "origin": "Documented default: a deleted run at the very end of the utterance is reported from this many words, since truncation loses the end of the audio.",
+        "origin": "Documented default: minimum deleted words when the run is at the utterance end, where truncation loses audio.",
     },
     "speech_omission_fraction": {
         "value": 0.2,
