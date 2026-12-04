@@ -140,15 +140,19 @@ def _cache_result(
     candidate_hints: str | None,
     asr_transcript: str | None = None,
     result: JudgeResult | None = None,
+    back_translation: str | None = None,
 ) -> JudgeResult | None:
+    key_fields = {
+        "source": item.source,
+        "translation": item.translation,
+        "lang": item.lang,
+        "candidate_hints": candidate_hints or "",
+        "asr_transcript": asr_transcript or "",
+    }
+    if back_translation:
+        key_fields["back_translation"] = back_translation
     payload = json.dumps(
-        {
-            "source": item.source,
-            "translation": item.translation,
-            "lang": item.lang,
-            "candidate_hints": candidate_hints or "",
-            "asr_transcript": asr_transcript or "",
-        },
+        key_fields,
         ensure_ascii=True,
         sort_keys=True,
         separators=(",", ":"),
@@ -262,6 +266,7 @@ async def run_judge_consistency(
                 f"consistency-{run_index}",
                 candidate_hints=candidate_hints,
                 cache_bypass=True,
+                back_translation=record.get("back_translation"),
             )
             repeated.append(result)
             unavailable_count += int(result.unavailable)
@@ -299,11 +304,12 @@ async def _cached_judge_item(
     candidate_hints: str | None = None,
     cache_bypass: bool = False,
     asr_transcript: str | None = None,
+    back_translation: str | None = None,
 ) -> JudgeResult:
     if cache is not None and not cache_bypass:
         cached = _cache_result(
             cache, model, base_url, pass_name, item, candidate_hints,
-            asr_transcript,
+            asr_transcript, back_translation=back_translation,
         )
         if cached is not None:
             return cached
@@ -314,11 +320,12 @@ async def _cached_judge_item(
         item.lang,
         candidate_hints=candidate_hints,
         asr_transcript=asr_transcript,
+        back_translation=back_translation,
     )
     if cache is not None and not cache_bypass:
         _cache_result(
             cache, model, base_url, pass_name, item, candidate_hints,
-            asr_transcript, result,
+            asr_transcript, result, back_translation=back_translation,
         )
     return result
 
@@ -369,6 +376,7 @@ async def run_judge_stage(
             "blind",
             cache_bypass=cache_bypass,
             asr_transcript=(asr_transcripts or {}).get((item.id, item.lang)),
+            back_translation=record.get("back_translation"),
         )
         if blind.unavailable:
             _mark_unchecked(record, "unavailable")
@@ -383,6 +391,7 @@ async def run_judge_stage(
             candidate_hints=_candidate_hints(candidates),
             cache_bypass=cache_bypass,
             asr_transcript=(asr_transcripts or {}).get((item.id, item.lang)),
+            back_translation=record.get("back_translation"),
         )
         if confirmation.unavailable:
             _mark_unchecked(record, "unavailable")

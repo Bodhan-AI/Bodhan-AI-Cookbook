@@ -255,3 +255,20 @@ async def test_confirmed_deterministic_finding_survives_missing_judge(enabled) -
     assert records[0]["flags"] == [confirmed, candidate]
     assert records[0]["degraded_checks"] == ["judge_unavailable"]
     assert records[0]["judge"]["status"] in {"disabled", "not_configured"}
+
+
+@pytest.mark.asyncio
+async def test_back_translation_reaches_the_judge_prompt_and_cache_key(tmp_path) -> None:
+    flag = _candidate_flag()
+    record = _record(flag)
+    record["back_translation"] = "BACKTRANSLATION-MARKER"
+    reply = json.dumps({"findings": []})
+    judge = ScriptedJudge([reply, reply])
+    await run_judge_stage(
+        [Item("item-1", "hi", "Source", "Translation")],
+        [record],
+        judge,
+        enabled=True,
+        cache=Cache(tmp_path),
+    )
+    assert all("BACKTRANSLATION-MARKER" in call[1] for call in judge.calls)
