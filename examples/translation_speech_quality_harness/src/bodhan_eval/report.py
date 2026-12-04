@@ -17,6 +17,26 @@ def _write_text(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def _checker_noise(item_records: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
+    """Per detector: findings reported vs. candidates held back as likely checker noise."""
+    noise: dict[str, dict[str, int]] = {}
+    for record in item_records:
+        for flag in record.get("flags", []):
+            for detector in flag.get("detectors", []) or ["unknown"]:
+                entry = noise.setdefault(detector, {"confirmed": 0, "suppressed_candidates": 0})
+                entry["suppressed_candidates" if flag.get("suppressed_reason") else "confirmed"] += 1
+    return {detector: noise[detector] for detector in sorted(noise)}
+
+
+def _system_errors(item_records: list[dict[str, Any]]) -> dict[str, int]:
+    """Stage failures (API errors, missing judge, budget), kept apart from checker noise."""
+    errors: dict[str, int] = {}
+    for record in item_records:
+        for reason in [*record.get("failed_checks", []), *record.get("degraded_checks", [])]:
+            errors[reason] = errors.get(reason, 0) + 1
+    return {reason: errors[reason] for reason in sorted(errors)}
+
+
 _TARGETS = (
     ("Recall on seeded errors", ">= 80%"),
     ("Clean items flagged", "<= 10%"),
@@ -197,7 +217,6 @@ def write_outputs(
         "unchecked": unchecked,
         "reference_scores": reference_summary,
         "judge": judge_summary,
-        "targets": targets_rows(calibration_result, judge_consistency),
         "judge_consistency": (
             judge_consistency
             if judge_consistency is not None
@@ -212,7 +231,9 @@ def write_outputs(
         "cost_inr": round(budget.spent, 6),
         "ledger": sorted(budget.ledger, key=lambda entry: (entry["stage"], entry["cost_inr"])),
         "skips": budget.skips,
-        "checker_noise": {},
+        "checker_noise": _checker_noise(item_records),
+        "system_errors": _system_errors(item_records),
+        "target_table": targets_rows(calibration_result, judge_consistency),
         "targets": (
             calibration_result
             if calibration_result is not None
@@ -251,6 +272,16 @@ def write_outputs(
             f"- {lang}: {coverage['scored']}/{coverage['total']} "
             f"({coverage['coverage']:.6f})"
         )
+    noise = summary["checker_noise"]
+    if noise:
+        markdown.extend(["", "## Checker noise (per detector)", "",
+                         "| Detector | Confirmed | Suppressed candidates |", "|---|---:|---:|"])
+        for detector, counts in noise.items():
+            markdown.append(f"| {_markdown_text(detector)} | {counts['confirmed']} | {counts['suppressed_candidates']} |")
+    if summary["system_errors"]:
+        markdown.extend(["", "## System errors and degraded stages", ""])
+        for reason, count in summary["system_errors"].items():
+            markdown.append(f"- {_markdown_text(reason)}: {count}")
     if unchecked:
         markdown.extend(["", "## Unchecked items", ""])
         for record in unchecked:
