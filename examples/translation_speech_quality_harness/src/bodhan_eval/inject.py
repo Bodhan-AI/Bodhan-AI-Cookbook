@@ -8,7 +8,6 @@ import numpy as np
 from .models import Item, Label
 from .spans import sentence_split
 
-
 _MARKDOWN = ("**", "__", "# ", "- ", "|", "$")
 
 

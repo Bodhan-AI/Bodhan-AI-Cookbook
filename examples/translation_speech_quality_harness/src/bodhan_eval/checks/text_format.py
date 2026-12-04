@@ -91,6 +91,16 @@ def _nth_line_span(text: str, index: int) -> tuple[int, int] | None:
     return (start, start + len(lines[index]))
 
 
+def _stray_emphasis(source: str, translation: str) -> tuple[int, int] | None:
+    """Span of the last emphasis marker when the translation has an odd number of them but the
+    source has an even number. A lone ``**`` leaves the rest of the rendered text bold."""
+    for marker in ("**", "__"):
+        if translation.count(marker) % 2 == 1 and source.count(marker) % 2 == 0:
+            position = translation.rfind(marker)
+            return (position, position + len(marker))
+    return None
+
+
 @register_check(name="text_format", categories=["format"], modality="text", cost_tier=0)
 def check_format(item: Item, stats: LangStats | None = None) -> list[Flag]:
     del stats
@@ -108,6 +118,17 @@ def check_format(item: Item, stats: LangStats | None = None) -> list[Flag]:
         for token, count in (target_counts - source_counts).items()
         if token.startswith(_STRICT_EXTRA)
     })
+    stray = _stray_emphasis(item.source, item.translation)
+    if stray is not None and not missing and not extra:
+        return [Flag(
+            category="format",
+            severity="major",
+            modality="text",
+            span=stray,
+            evidence={"unbalanced_emphasis_marker": item.translation[stray[0]:stray[1]]},
+            detectors=["text_format"],
+            confidence=CHECK_DEFAULTS["confidence"]["text_format"],
+        )]
     if not missing and not extra:
         return []
 

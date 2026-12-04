@@ -213,3 +213,47 @@ async def test_stage_skips_non_scored_and_empty_translations():
     translator = FakeTranslator()
     await run_roundtrip_stage(items, records, translator, Budget(max_inr=1))
     assert translator.calls == []
+
+
+def _simulate(noise: float, seed: int, n: int = 80) -> tuple[float, float]:
+    """Property check on synthetic English (not the demo data, so nothing is tuned to it):
+    faithful back-translations carry token noise; corrupted ones lose, replace or gain content."""
+    import random
+
+    rng = random.Random(seed)
+    vocab = [f"word{index:03d}x" for index in range(300)]
+    rows = []
+    for index in range(n):
+        words = [rng.choice(vocab) for _ in range(rng.randint(10, 25))]
+        item = Item(id=f"s{index}", lang="hi", source=" ".join(words) + ".", translation="वाक्य।")
+        kind = "clean" if rng.random() < 0.5 else rng.choice(["omit", "subst", "add"])
+
+        def noisy(tokens):
+            return [rng.choice(vocab) if rng.random() < noise else token for token in tokens]
+
+        if kind == "clean":
+            back = noisy(words)
+        elif kind == "omit":
+            back = noisy(words[: int(len(words) * 0.6)])
+        elif kind == "subst":
+            back = [rng.choice(vocab) for _ in words]
+        else:
+            back = noisy(words + [rng.choice(vocab) for _ in range(len(words) // 2)])
+        rows.append((item, build_roundtrip(item, [" ".join(back) + "."]), kind))
+    recalls = [p.cov.recall for _, rt, _ in rows for p in rt.alignment.pairs]
+    precisions = [p.cov.precision for _, rt, _ in rows for p in rt.alignment.pairs]
+    cutoffs = derive_cutoffs(recalls, precisions)
+    flagged = {kind: [bool(roundtrip_flags(rt, cutoffs)) for _, rt, k in rows if k == kind]
+               for kind in ("clean", "omit", "subst", "add")}
+    clean_rate = sum(flagged["clean"]) / max(1, len(flagged["clean"]))
+    bad = [flag for kind in ("omit", "subst", "add") for flag in flagged[kind]]
+    return clean_rate, sum(bad) / max(1, len(bad))
+
+
+@pytest.mark.parametrize("noise", [0.0, 0.1, 0.2])
+def test_cutoffs_keep_false_alarms_low_and_still_catch_gross_errors(noise):
+    results = [_simulate(noise, seed) for seed in range(10)]
+    false_alarm = sum(r[0] for r in results) / len(results)
+    detection = sum(r[1] for r in results) / len(results)
+    assert false_alarm <= 0.10
+    assert detection >= 0.45
