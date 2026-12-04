@@ -59,6 +59,34 @@ CHECK_THRESHOLDS: dict[str, CheckThreshold] = {
         "value": 5.0,
         "origin": "Conservative spoken-word rate cap for corroborating ASR repetition.",
     },
+    "roundtrip_match_floor": {
+        "value": 0.2,
+        "origin": "Documented default: minimum token F-score for two sentences to anchor the monotone alignment.",
+    },
+    "roundtrip_mad_multiplier": {
+        "value": 3.0,
+        "origin": "Robust per-language median minus MAD multiple, same rule as the length check.",
+    },
+    "roundtrip_min_pairs": {
+        "value": 8,
+        "origin": "Documented default: minimum aligned sentence pairs of one language before its run-derived cutoffs are trusted.",
+    },
+    "roundtrip_default_cutoff": {
+        "value": 0.35,
+        "origin": "Documented default token-coverage cutoff used when a language has too few aligned pairs.",
+    },
+    "roundtrip_cutoff_ceiling": {
+        "value": 0.6,
+        "origin": "A run-derived cutoff never rises above this, so a run full of errors cannot make everything look normal.",
+    },
+    "roundtrip_overwhelming": {
+        "value": 0.1,
+        "origin": "Token coverage at or below this is overwhelming evidence and needs no second signal.",
+    },
+    "roundtrip_min_mad": {
+        "value": 0.05,
+        "origin": "Lower bound on the MAD so a very uniform run does not produce a razor-thin cutoff.",
+    },
 }
 
 CHECK_DEFAULTS: dict[str, dict[str, float]] = {

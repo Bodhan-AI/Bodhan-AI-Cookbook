@@ -59,7 +59,7 @@ def _run_generation(
         "--dataset", str(dataset),
         "--langs", "hi",
         "--out", str(output),
-        "--generate",
+        "--generate", "--no-roundtrip",
         "--no-speech",
         "--max-cost-inr", str(max_cost),
     ])
@@ -160,7 +160,7 @@ def test_generation_budget_is_reserved_before_any_api_call(monkeypatch, tmp_path
         "--dataset", str(dataset),
         "--langs", "hi",
         "--out", str(output),
-        "--generate",
+        "--generate", "--no-roundtrip",
         "--no-speech",
         "--max-cost-inr", "0.01",
     ])

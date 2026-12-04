@@ -27,6 +27,7 @@ from .judge_stage import (
 )
 from .pipeline import run_pipeline
 from .report import write_outputs
+from .roundtrip_stage import run_roundtrip_stage
 from .speech_stage import run_speech_stage
 
 
@@ -51,6 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--judge-consistency-n", type=int, default=30)
     parser.add_argument("--no-speech", action="store_true")
     parser.add_argument("--no-judge", action="store_true")
+    parser.add_argument("--no-roundtrip", action="store_true")
     return parser
 
 
@@ -99,6 +101,30 @@ def main(argv: list[str] | None = None) -> int:
         generation_outcomes = asyncio.run(generate())
     records = run_pipeline(result, budget)
     attach_generation_outcomes(records, generation_outcomes)
+    roundtrip_cutoffs = {}
+    if any(record.get("terminal_state") == "scored" for record in records):
+        import asyncio
+
+        cache_dir = args.cache_dir or args.out.parent / ".cache" / "bodhan_eval"
+        roundtrip_on = not args.no_roundtrip and bool(BODHAN_TRANSLATE_KEY)
+
+        async def roundtrip() -> dict:
+            if not roundtrip_on:
+                return await run_roundtrip_stage(
+                    result.items, records, None, budget, enabled=not args.no_roundtrip
+                )
+            async with BodhanClient(
+                BODHAN_TRANSLATE_KEY or "", "", "", Cache(cache_dir), budget
+            ) as client:
+                return await run_roundtrip_stage(
+                    result.items,
+                    records,
+                    client,
+                    budget,
+                    concurrency=args.concurrency,
+                )
+
+        roundtrip_cutoffs = asyncio.run(roundtrip())
     asr_transcripts = {}
     judge_consistency = None
     speech_requested = any(item.audio is not None for item in result.items) or (
@@ -244,6 +270,15 @@ def main(argv: list[str] | None = None) -> int:
         "budget_limit_inr": args.max_cost_inr,
         "cost_ledger": budget.ledger,
         "budget_skips": budget.skips,
+        "roundtrip_cutoffs": {
+            lang: {
+                "recall": cut.recall,
+                "precision": cut.precision,
+                "origin": cut.origin,
+                "pairs": cut.pairs,
+            }
+            for lang, cut in sorted(roundtrip_cutoffs.items())
+        },
     }
     (args.out / "run_meta.json").write_text(
         json.dumps(run_meta, sort_keys=True, ensure_ascii=False, indent=2) + "\n",

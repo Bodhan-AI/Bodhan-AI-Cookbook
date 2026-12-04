@@ -46,7 +46,7 @@ def test_e2e_ten_items_mock_deterministic(tmp_path: Path):
         "skipped": 0,
         "quarantined": 0,
         "failed_checks": 0,
-        "degraded_scored": 0,
+        "degraded_scored": 10,  # no Bodhan key in this run: round trip not configured
     }
     assert summary["coverage"]["overall"] == 1.0
     for name in ("summary.md", "summary.json", "items.jsonl", "calibration.json"):
