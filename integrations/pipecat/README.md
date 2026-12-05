@@ -7,10 +7,7 @@
 | [`pipecat-bodhan-stt`](https://github.com/Shridhar7-8/pipecat-bodhan-stt) | `BodhanSTTService` | `indic-transcribe`: English and 24 Indian languages |
 | [`pipecat-bodhan-tts`](https://github.com/Shridhar7-8/pipecat-bodhan-tts) | `BodhanHttpTTSService` | `indic-speak`: English and 22 Indian languages, 45 voices, 14 styles |
 
-This guide has two parts:
-
-- [`pipecat.ipynb`](pipecat.ipynb) runs each service in a small Pipecat pipeline, with no microphone: it transcribes the repository's Hindi sample clip, then speaks a Hindi sentence and saves it as a WAV file.
-- [`bodhan_voice_bot.py`](bodhan_voice_bot.py) is a complete Hindi voice agent you talk to in the browser. Bodhan transcribes you, an LLM writes the reply, and Bodhan speaks it.
+[`bodhan_voice_bot.py`](bodhan_voice_bot.py) is a complete Hindi voice agent built with them, which you talk to in the browser. Bodhan transcribes you, an LLM writes the reply, and Bodhan speaks it.
 
 > The packages are community-maintained, not official Bodhan AI or Pipecat products. Tested with Pipecat 1.18.0 on Python 3.11–3.13.
 
@@ -26,17 +23,11 @@ Bodhan keys are scoped to models. Use one key that can call both `indic-transcri
 export BODHAN_API_KEY=<your Bodhan key>
 ```
 
-or one key per model, in `BODHAN_STT_API_KEY` and `BODHAN_TTS_API_KEY`. The voice agent also needs an LLM: set `OPENAI_API_KEY`. You can put all of these in a `.env` file instead; see [`.env.example`](.env.example).
+or one key per model, in `BODHAN_STT_API_KEY` and `BODHAN_TTS_API_KEY`. The agent also needs an LLM: set `OPENAI_API_KEY`. You can put all of these in a `.env` file instead; see [`.env.example`](.env.example).
 
 ## Run
 
-The notebook:
-
-```bash
-jupyter notebook pipecat.ipynb
-```
-
-The voice agent, then open http://localhost:7860 and talk to it:
+Start the agent, then open http://localhost:7860 and talk to it:
 
 ```bash
 python bodhan_voice_bot.py
