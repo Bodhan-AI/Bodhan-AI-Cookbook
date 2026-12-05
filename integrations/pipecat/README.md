@@ -23,7 +23,7 @@ Bodhan keys are scoped to models. Use one key that can call both `indic-transcri
 export BODHAN_API_KEY=<your Bodhan key>
 ```
 
-or one key per model, in `BODHAN_STT_API_KEY` and `BODHAN_TTS_API_KEY`. The agent also needs an LLM: set `OPENAI_API_KEY`. You can put all of these in a `.env` file instead; see [`.env.example`](.env.example).
+or one key per model, in `BODHAN_STT_API_KEY` and `BODHAN_TTS_API_KEY`. The agent also needs an LLM: set `OPENAI_API_KEY`. Any OpenAI-compatible provider works too: set `OPENAI_BASE_URL` and `LLM_MODEL` as well, for example `https://openrouter.ai/api/v1` and `google/gemma-4-26b-a4b-it` for OpenRouter. You can put all of these in a `.env` file instead; see [`.env.example`](.env.example).
 
 ## Run
 

@@ -11,6 +11,8 @@ Environment (or a .env file next to this script, see .env.example):
     BODHAN_STT_API_KEY    optional: a separate key for indic-transcribe
     BODHAN_TTS_API_KEY    optional: a separate key for indic-speak
     OPENAI_API_KEY        the LLM that writes the replies
+    OPENAI_BASE_URL       optional: any OpenAI-compatible LLM API, e.g. OpenRouter
+    LLM_MODEL             optional: the model name there, default "gpt-4.1"
     BOT_LANGUAGE          optional Bodhan language code, default "hi"
     BOT_VOICE             optional indic-speak voice, default "Kavya"
 """
@@ -40,6 +42,7 @@ load_dotenv(override=True)
 
 LANGUAGE = os.getenv("BOT_LANGUAGE", "hi")
 VOICE = os.getenv("BOT_VOICE", "Kavya")
+LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4.1")
 
 transport_params = {
     "webrtc": lambda: TransportParams(audio_in_enabled=True, audio_out_enabled=True),
@@ -66,7 +69,12 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments):
 
     llm = OpenAILLMService(
         api_key=os.environ["OPENAI_API_KEY"],
+        base_url=os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1",
         settings=OpenAILLMService.Settings(
+            model=LLM_MODEL,
+            # Spoken replies are short. A cap also stops providers such as
+            # OpenRouter from reserving credit for the model's full output limit.
+            max_tokens=300,
             system_instruction=(
                 f"You are a helpful customer-care assistant in a voice conversation. "
                 f"Always reply in the language with code '{LANGUAGE}', in its native "
