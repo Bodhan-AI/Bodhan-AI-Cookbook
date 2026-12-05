@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="__LANG__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root { --bg: #ffffff; --fg: #111111; --muted: #4a4a4a; --card: #f3f3f3; --accent: #0b57d0; --focus: #ffbf00; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111111; --fg: #f5f5f5; --muted: #c8c8c8; --card: #222222; --accent: #8ab4f8; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 1.25rem/1.6 system-ui, "Noto Sans Devanagari", sans-serif; }
+  #app { max-width: 48rem; margin: 0 auto; padding: 1rem; outline: none; }
+  #app:focus-visible { box-shadow: 0 0 0 4px var(--focus); }
+  header { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-content: space-between; color: var(--muted); font-size: 1rem; }
+  h1 { font-size: 1.2rem; margin: .5rem 0; color: var(--fg); }
+  #card { background: var(--card); border-radius: .75rem; padding: 1rem 1.25rem; margin: 1rem 0; }
+  #where { font-weight: 700; margin: 0 0 .5rem; }
+  #text p { margin: .25rem 0; }
+  #text .vi { border-left: 4px solid var(--accent); padding-left: .75rem; margin-top: .75rem; }
+  #text .label { font-weight: 700; color: var(--accent); }
+  nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+  button { font: inherit; font-size: 1rem; padding: .6rem 1rem; border-radius: .5rem; border: 2px solid var(--fg); background: var(--bg); color: var(--fg); cursor: pointer; }
+  button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  details { margin-top: 1rem; font-size: 1rem; }
+  kbd { border: 1px solid var(--muted); border-radius: .25rem; padding: 0 .3rem; }
+  #text p.now { background: var(--focus); color: #111111; border-radius: .25rem; }
+  #status { min-height: 1.6em; margin: 0 0 1rem; padding-left: .75rem; border-left: 4px solid var(--accent); font-weight: 700; }
+  :root.contrast { --bg: #000000; --fg: #ffffff; --muted: #ffffff; --card: #000000; --accent: #ffff00; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app" tabindex="0" role="application" aria-roledescription="exam player" aria-describedby="keys">
+  <header>
+    <span id="mode"></span><span id="speed"></span><span id="clock"></span>
+  </header>
+  <h1 id="title"></h1>
+  <section id="card" aria-live="off">
+    <p id="where"></p>
+    <div id="text"></div>
+  </section>
+  <p id="status" aria-hidden="true"></p>
+  <nav>
+    <button id="prev" type="button"></button>
+    <button id="play" type="button"></button>
+    <button id="repeat" type="button"></button>
+    <button id="next" type="button"></button>
+    <button id="talk" type="button"></button>
+  </nav>
+  <details>
+    <summary id="help-title"></summary>
+    <p id="keys"></p>
+  </details>
+  <div id="live" class="sr" aria-live="assertive" aria-atomic="true"></div>
+</div>
+<script type="application/json" id="paper">__PAPER_DATA__</script>
+<script src="../voice/vosk.js"></script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("paper").textContent);
+const T = {
+  hi: {
+    where: (q, n) => `प्रश्न ${q.number}, कुल ${n} में से। ` + (q.marks ? `${q.marks} अंक।` : "अंक नहीं पढ़े जा सके।"),
+    section: s => s.title || `खंड ${s.name}`, noAudio: "इस प्रश्न का ऑडियो उपलब्ध नहीं है।",
+    first: "यह पहला प्रश्न है।", last: "यह अंतिम प्रश्न है।", noOptions: "इस प्रश्न में विकल्प नहीं हैं।",
+    options: o => "विकल्प: " + o.join("। "), marks: q => q.marks ? `${q.marks} अंक।` : "अंक नहीं पढ़े जा सके।",
+    left: (h, m) => `${h} घंटे ${m} मिनट बचे हैं।`, over: "समय समाप्त।", notStarted: "समय अभी शुरू नहीं हुआ। स्पेस दबाकर शुरू करें।",
+    speed: r => `गति ${r}`, viOn: "दृष्टिबाधित मोड चालू", viOff: "दृष्टिबाधित मोड बंद", vi: "दृष्टिबाधित विद्यार्थियों के लिए",
+    jump: "प्रश्न संख्या लिखें, फिर एंटर दबाएँ।", noSuch: n => `प्रश्न ${n} नहीं है।`, paused: "रुका हुआ।",
+    prev: "पिछला (P)", play: "चलाएँ / रोकें (स्पेस)", repeat: "दोहराएँ (R)", next: "अगला (N)", help: "कुंजियाँ (H)",
+    keys: "स्पेस: चलाएँ या रोकें। N: अगला प्रश्न। P: पिछला। R: दोहराएँ। O: विकल्प। M: अंक। T: बचा समय। G, फिर प्रश्न संख्या, फिर एंटर: उस प्रश्न पर जाएँ। 1, 2, 3: धीमा, सामान्य, तेज़। V: दृष्टिबाधित मोड। S: पिछला वाक्य दोहराएँ। O के बाद A से D: वह विकल्प दोबारा सुनें। F: प्रश्न चिह्नित करें। L: चिह्नित प्रश्न। D: प्रश्न हो गया। W: बाकी प्रश्न। प्लस, माइनस: अक्षर का आकार। K: उच्च कंट्रास्ट। C दबाए रखकर बोलें: जैसे अगला प्रश्न, प्रश्न बारह, कितना समय बचा है। H: ये कुंजियाँ सुनें।",
+    warn: m => `${m} मिनट बचे हैं।`,
+    pick: "किसी विकल्प को दोबारा सुनने के लिए A, B, C या D दबाएँ।", noSentence: "दोहराने के लिए कोई वाक्य नहीं।",
+    flagOn: n => `प्रश्न ${n} चिह्नित।`, flagOff: n => `प्रश्न ${n} से चिह्न हटाया।`,
+    flags: l => l.length ? "चिह्नित प्रश्न: " + l.join(", ") : "कोई प्रश्न चिह्नित नहीं।",
+    doneOn: n => `प्रश्न ${n} हो गया।`, doneOff: n => `प्रश्न ${n} फिर से बाकी।`,
+    todo: l => l.length ? `${l.length} प्रश्न बाकी: ` + l.join(", ") : "सभी प्रश्न हो गए।",
+    flagged: "चिह्नित", done: "हो गया", size: z => `अक्षर का आकार ${Math.round(z * 100)} प्रतिशत`,
+    contrastOn: "उच्च कंट्रास्ट चालू", contrastOff: "उच्च कंट्रास्ट बंद",
+    talk: "बोलें (C दबाए रखें)", listening: "सुन रहा हूँ।", notUnderstood: "समझ नहीं आया। फिर से बोलें, या कुंजियों के लिए H दबाएँ।",
+    noVoice: "आवाज़ से नियंत्रण उपलब्ध नहीं है। कुंजियों का उपयोग करें।", voiceLoading: "आवाज़ पहचान लोड हो रही है, थोड़ी देर में फिर कोशिश करें।",
+  },
+  en: {
+    where: (q, n) => `Question ${q.number} of ${n}. ` + (q.marks ? `${q.marks} mark${q.marks > 1 ? "s" : ""}.` : "Marks could not be read."),
+    section: s => s.title || `Section ${s.name}`, noAudio: "Audio for this question is not available.",
+    first: "This is the first question.", last: "This is the last question.", noOptions: "This question has no options.",
+    options: o => "Options: " + o.join(". "), marks: q => q.marks ? `${q.marks} mark${q.marks > 1 ? "s" : ""}.` : "Marks could not be read.",
+    left: (h, m) => `${h} hours ${m} minutes left.`, over: "Time is up.", notStarted: "The timer has not started. Press space to begin.",
+    speed: r => `Speed ${r}`, viOn: "Visually impaired mode on", viOff: "Visually impaired mode off", vi: "For visually impaired candidates",
+    jump: "Type a question number, then press Enter.", noSuch: n => `There is no question ${n}.`, paused: "Paused.",
+    prev: "Previous (P)", play: "Play / pause (Space)", repeat: "Repeat (R)", next: "Next (N)", help: "Keys (H)",
+    keys: "Space: play or pause. N: next question. P: previous. R: repeat. O: options. M: marks. T: time left. G, then a question number, then Enter: go to that question. 1, 2, 3: slow, normal, fast. V: visually impaired mode. S: repeat the sentence. O, then A to D: hear that option again. F: flag the question. L: list flagged questions. D: mark the question done. W: which questions are left. Plus, minus: text size. K: high contrast. Hold C and speak: for example next question, question twelve, time left. H: hear these keys.",
+    warn: m => `${m} minutes left.`,
+    pick: "Press A, B, C or D to hear that option again.", noSentence: "No sentence to repeat.",
+    flagOn: n => `Question ${n} flagged.`, flagOff: n => `Question ${n} unflagged.`,
+    flags: l => l.length ? "Flagged questions: " + l.join(", ") : "No flagged questions.",
+    doneOn: n => `Question ${n} marked done.`, doneOff: n => `Question ${n} marked not done.`,
+    todo: l => l.length ? `${l.length} questions not done: ` + l.join(", ") : "All questions done.",
+    flagged: "flagged", done: "done", size: z => `Text size ${Math.round(z * 100)} percent`,
+    contrastOn: "High contrast on", contrastOff: "High contrast off",
+    talk: "Speak (hold C)", listening: "Listening.", notUnderstood: "Not understood. Say it again, or press H for keys.",
+    noVoice: "Voice commands are not available. Use the keys.", voiceLoading: "Voice is still loading. Try again in a moment.",
+  },
+}[D.lang];
+const RATES = { "1": 0.8, "2": 1, "3": 1.25 };
+const WARN_AT = [30, 10, 5];
+const KEY = "vi-exam-player:" + D.id;
+const $ = id => document.getElementById(id);
+
+// Per-viewer state: position, mode, speed and timer start survive a reload.
+let state = { i: 0, vi: true, rate: 1, start: null, warned: [], flags: [], done: [], zoom: 1, contrast: false };
+try { Object.assign(state, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* private mode: start fresh */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* not fatal */ } };
+
+const audio = new Audio();
+let queue = [], jumping = null, picking = false, stopAt = null;
+
+function announce(text) {
+  const live = $("live");
+  live.textContent = "";
+  setTimeout(() => { live.textContent = text; }, 60);
+  $("status").textContent = text;  // also on screen: nothing is said only by sound
+}
+
+function files(q) {
+  if (state.vi && q.vi_replaces === "question" && q.vi_audio) return [q.vi_audio];
+  const out = q.audio ? [q.audio] : [];
+  if (state.vi && q.vi_replaces === "part" && q.vi_audio) out.push(q.vi_audio);
+  return out;
+}
+
+function playQueue() {
+  const src = queue.shift();
+  if (!src) return;
+  audio.src = src;
+  audio.playbackRate = state.rate;
+  // AbortError: the student moved on before this clip started, not missing audio.
+  audio.play().catch(e => { if (e.name !== "AbortError") announce(T.noAudio); });
+}
+audio.addEventListener("ended", playQueue);
+audio.addEventListener("error", () => announce(T.noAudio));
+
+function render() {
+  const q = D.questions[state.i];
+  $("where").textContent = `${T.section(D.sections[q.section])} · ` + T.where(q, D.questions.length);
+  const text = $("text");
+  text.replaceChildren();
+  const add = (line, cls, k) => { const p = document.createElement("p"); p.textContent = line; if (cls) p.className = cls; if (k) p.dataset.k = k; text.append(p); };
+  const showVi = state.vi && q.vi_lines.length;
+  if (!(showVi && q.vi_replaces === "question")) q.lines.forEach((l, j) => add(l, "", "m" + j));
+  if (showVi) { add(T.vi, "vi label"); q.vi_lines.forEach((l, j) => add(l, "vi", "v" + j)); }
+  const marks = [state.flags.includes(q.number) && T.flagged, state.done.includes(q.number) && T.done].filter(Boolean);
+  if (marks.length) $("where").textContent += " · " + marks.join(" · ");
+  document.documentElement.style.fontSize = state.zoom * 100 + "%";
+  document.documentElement.classList.toggle("contrast", state.contrast);
+  $("mode").textContent = state.vi ? T.viOn : T.viOff;
+  $("speed").textContent = T.speed(state.rate);
+  save();
+}
+
+function go(i, speak = true) {
+  if (i < 0) return announce(T.first);
+  if (i >= D.questions.length) return announce(T.last);
+  state.i = i; stopAt = null; picking = false;
+  render();
+  const q = D.questions[i];
+  if (speak) announce(T.where(q, D.questions.length));
+  queue = files(q);
+  if (!queue.length) return announce(T.noAudio);
+  startTimer();
+  playQueue();
+}
+
+// Cues: [start s, first line, last line] per sentence of the file that is playing.
+function cues() {
+  const q = D.questions[state.i];
+  const vi = q.vi_audio && audio.src.endsWith(q.vi_audio);
+  return { list: vi ? q.vi_cues : q.cues, prefix: vi ? "v" : "m" };
+}
+function cueAt(list, t) { let k = -1; list.forEach((c, j) => { if (c[0] <= t + 0.05) k = j; }); return k; }
+audio.addEventListener("timeupdate", () => {
+  if (stopAt !== null && audio.currentTime >= stopAt) { stopAt = null; audio.pause(); }
+  const { list, prefix } = cues(), c = list[cueAt(list, audio.currentTime)];
+  for (const p of $("text").querySelectorAll("p[data-k]")) {
+    const [kind, j] = [p.dataset.k[0], +p.dataset.k.slice(1)];
+    p.classList.toggle("now", !!c && !audio.paused && kind === prefix && j >= c[1] && j <= c[2]);
+  }
+});
+audio.addEventListener("pause", () => $("text").querySelectorAll("p.now").forEach(p => p.classList.remove("now")));
+
+function repeatSentence() {
+  const { list } = cues(), k = cueAt(list, audio.currentTime);
+  if (!audio.src || k < 0) return announce(T.noSentence);
+  // Just after a sentence starts, S goes back one more, like a "previous track" button.
+  const j = k > 0 && audio.currentTime - list[k][0] < 1 ? k - 1 : k;
+  stopAt = null; audio.currentTime = list[j][0]; audio.play();
+}
+
+function playOption(n) {
+  const q = D.questions[state.i], line = q.lines.indexOf(q.options[n]);
+  const k = q.cues.findIndex(c => line >= c[1] && line <= c[2]);
+  if (line < 0 || k < 0 || !q.audio) return announce(T.noOptions);
+  queue = [];
+  const start = () => { audio.currentTime = q.cues[k][0]; stopAt = q.cues[k + 1] ? q.cues[k + 1][0] : null; audio.play(); };
+  if (audio.src.endsWith(q.audio)) start();
+  else { audio.src = q.audio; audio.playbackRate = state.rate; audio.addEventListener("loadedmetadata", start, { once: true }); }
+}
+
+function toggleIn(list, n, on, off) {
+  const i = list.indexOf(n);
+  i < 0 ? list.push(n) : list.splice(i, 1);
+  list.sort((a, b) => a - b); render(); announce(i < 0 ? on(n) : off(n));
+}
+const ZOOMS = [1, 1.25, 1.5, 1.75, 2];
+function zoom(step) {
+  const i = Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(state.zoom) + step));
+  state.zoom = ZOOMS[i]; render(); announce(T.size(state.zoom));
+}
+
+// Timer: paper time + compensatory time, from the first play.
+function startTimer() { if (!state.start) { state.start = Date.now(); save(); tick(); } }
+function minutesLeft() { return D.minutes - Math.floor((Date.now() - state.start) / 60000); }
+function timeText() {
+  if (!state.start) return T.notStarted;
+  const m = minutesLeft();
+  return m <= 0 ? T.over : T.left(Math.floor(m / 60), m % 60);
+}
+function tick() {
+  $("clock").textContent = state.start ? timeText() : "";
+  if (!state.start) return;
+  const m = minutesLeft();
+  for (const w of WARN_AT) if (m <= w && !state.warned.includes(w)) { state.warned.push(w); save(); announce(m <= 0 ? T.over : T.warn(w)); }
+}
+setInterval(tick, 15000);
+
+function toggle() {
+  if (audio.src && !audio.paused) { audio.pause(); announce(T.paused); }
+  else if (audio.src && !audio.ended && audio.currentTime > 0) { audio.play(); }
+  else go(state.i, false);
+}
+
+function onKey(e) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const k = e.key.toLowerCase();
+  if (jumping !== null) {
+    if (/^[0-9]$/.test(k)) { jumping += k; e.preventDefault(); return; }
+    if (k === "enter") {
+      const n = parseInt(jumping, 10), i = D.questions.findIndex(q => q.number === n);
+      jumping = null; e.preventDefault();
+      return i < 0 ? announce(T.noSuch(n)) : go(i);
+    }
+    if (k === "escape") { jumping = null; e.preventDefault(); return; }
+  }
+  if (picking) {
+    picking = false;
+    const n = "abcd".indexOf(k);
+    if (n >= 0 && n < D.questions[state.i].options.length) { e.preventDefault(); return playOption(n); }
+  }
+  const q = D.questions[state.i];
+  const actions = {
+    " ": toggle, n: () => go(state.i + 1), p: () => go(state.i - 1), r: () => go(state.i, false),
+    o: () => { picking = q.options.length > 0; announce(q.options.length ? T.options(q.options) + " " + T.pick : T.noOptions); },
+    m: () => announce(T.marks(q)), s: repeatSentence,
+    f: () => toggleIn(state.flags, q.number, T.flagOn, T.flagOff), l: () => announce(T.flags(state.flags)),
+    d: () => toggleIn(state.done, q.number, T.doneOn, T.doneOff),
+    w: () => announce(T.todo(D.questions.map(x => x.number).filter(n => !state.done.includes(n)))),
+    "+": () => zoom(1), "=": () => zoom(1), "-": () => zoom(-1),
+    k: () => { state.contrast = !state.contrast; render(); announce(state.contrast ? T.contrastOn : T.contrastOff); },
+    t: () => announce(timeText()), g: () => { jumping = ""; announce(T.jump); },
+    v: () => { state.vi = !state.vi; render(); announce(state.vi ? T.viOn : T.viOff); },
+    h: () => announce(T.keys),
+  };
+  if (RATES[k]) { state.rate = RATES[k]; audio.playbackRate = state.rate; render(); announce(T.speed(state.rate)); e.preventDefault(); return; }
+  if (actions[k]) { e.preventDefault(); actions[k](); }
+}
+
+// Voice: hold C (or the Speak button) and say a command. Vosk runs offline in the browser and may only answer
+// with a phrase from D.voice (a grammar), so ordinary speech is not mistaken for a command. Needs ../voice/
+// (python voice.py fetch) and an http://localhost page (the bundle's start script): browsers block both on file://.
+let model = null, mic = null, talking = false;
+const voiceOk = window.Vosk && location.protocol.startsWith("http") && navigator.mediaDevices;
+if (voiceOk) Vosk.createModel(D.voiceModel, -1).then(m => { model = m; }, () => { model = false; });
+
+function beep(hz) {
+  try {
+    const ctx = new AudioContext(), o = ctx.createOscillator(), g = ctx.createGain();
+    g.gain.value = 0.1; o.frequency.value = hz; o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.12); o.onended = () => ctx.close();
+  } catch (e) { /* no sound device: the announcement is enough */ }
+}
+
+// Same rule as voice.match(): one unknown word is forgiven, a word heard twice in a row counts once.
+function command(text) {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.filter(w => w === "[unk]").length > 1) return null;
+  return D.voice[words.filter((w, i) => w !== "[unk]" && (i === 0 || w !== words[i - 1])).join(" ")] || null;
+}
+
+function act(text, wasPlaying) {
+  const keys = command(text);
+  if (!keys) { announce(T.notUnderstood); if (wasPlaying) audio.play(); return; }
+  for (const key of keys) onKey({ key, preventDefault() {} });
+  // "pause" maps to no keys; anything that did not start other audio carries on where it was.
+  if (wasPlaying && keys.length && keys[0] !== " " && audio.paused && !stopAt) audio.play();
+}
+window.__voice = text => act(text, false);  // test hook: a recognised phrase, without a microphone
+
+async function listen() {
+  if (mic || talking) return;
+  talking = true;
+  if (!voiceOk || model === false) { talking = false; return announce(T.noVoice); }
+  if (!model) { talking = false; return announce(T.voiceLoading); }
+  const wasPlaying = !audio.paused;
+  audio.pause();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    const ctx = new AudioContext(), rec = new model.KaldiRecognizer(ctx.sampleRate, JSON.stringify([...Object.keys(D.voice), "[unk]"]));
+    // ponytail: ScriptProcessorNode is deprecated but needs no separate worklet file; swap for an AudioWorklet if Chrome drops it.
+    const node = ctx.createScriptProcessor(4096, 1, 1), heard = [];
+    rec.on("result", m => heard.push(m.result.text));
+    node.onaudioprocess = e => rec.acceptWaveform(e.inputBuffer);
+    ctx.createMediaStreamSource(stream).connect(node);
+    node.connect(ctx.destination);
+    mic = { stream, ctx, rec, node, heard, wasPlaying };
+    beep(880);
+    announce(T.listening);
+    if (!talking) stopListening();  // C was let go while the microphone was opening
+  } catch (e) { mic = null; talking = false; announce(T.noVoice); if (wasPlaying) audio.play(); }
+}
+
+function stopListening() {
+  talking = false;
+  if (!mic) return;
+  const { stream, ctx, rec, node, heard, wasPlaying } = mic;
+  mic = null;
+  beep(440);
+  rec.retrieveFinalResult();
+  setTimeout(() => {  // the final result comes back from the recogniser's worker
+    node.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close(); rec.remove();
+    act(heard.join(" "), wasPlaying);
+  }, 500);
+}
+
+$("app").addEventListener("keydown", e => {
+  if (e.key.toLowerCase() === "c" && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (!e.repeat) listen(); return; }
+  onKey(e);
+});
+$("app").addEventListener("keyup", e => { if (e.key.toLowerCase() === "c") stopListening(); });
+$("talk").addEventListener("pointerdown", listen);
+$("talk").addEventListener("pointerup", stopListening);
+$("talk").addEventListener("pointerleave", () => { if (talking) stopListening(); });
+$("prev").onclick = () => go(state.i - 1);
+$("next").onclick = () => go(state.i + 1);
+$("repeat").onclick = () => go(state.i, false);
+$("play").onclick = toggle;
+for (const id of ["prev", "play", "repeat", "next", "talk"]) $(id).textContent = T[id];
+$("help-title").textContent = T.help;
+$("keys").textContent = T.keys;
+$("title").textContent = D.title;
+$("app").setAttribute("aria-label", D.title);
+if (state.i >= D.questions.length) state.i = 0;
+render();
+tick();
+$("app").focus();
+</script>
+</body>
+</html>
