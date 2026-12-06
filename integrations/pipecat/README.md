@@ -45,5 +45,6 @@ mic → VAD → BodhanSTTService → LLM → BodhanHttpTTSService → speaker
 - **Text to speech.** Pipecat splits the LLM's reply into sentences. `BodhanHttpTTSService` sends each sentence to `POST /v1/audio/speech` and plays the 24 kHz audio. Bodhan generates a whole clip before it sends any of it, so the bot starts speaking after the first sentence is ready, not after the whole reply.
 - **Settings.** Language (both services), voice and style (speech) can change mid-conversation with `STTUpdateSettingsFrame` and `TTSUpdateSettingsFrame`.
 - **Errors.** A failed request becomes a Pipecat `ErrorFrame` with the HTTP status. A `401` or `403` stops the service, and a `429` is reported as a rate limit. The services don't retry.
+- **Rate limits.** Each sentence is one speech request, and Bodhan limits requests per minute. A long reply can use up the limit, and its later sentences then fail with `429`. The agent's prompt asks the LLM for one or two sentences per reply for this reason.
 
 Full parameter, language, voice and style lists are in each package's README.

@@ -78,8 +78,8 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments):
             system_instruction=(
                 f"You are a helpful customer-care assistant in a voice conversation. "
                 f"Always reply in the language with code '{LANGUAGE}', in its native "
-                f"script. Your replies are spoken aloud, so use short, plain sentences "
-                f"without emojis, lists or formatting."
+                f"script. Your replies are spoken aloud, so answer in one or two short, "
+                f"plain sentences without emojis, lists or formatting."
             ),
         ),
     )
