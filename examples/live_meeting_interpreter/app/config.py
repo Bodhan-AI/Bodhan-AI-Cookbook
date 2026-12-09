@@ -87,6 +87,9 @@ class Settings:
     dub_incoming: bool = False
     dub_device: Optional[str] = None
     dub_voice: str = ""
+    # The output subtitles listen to (loopback). None = Windows' default output. Meet/Zoom must
+    # play there too, and your translated voice (MONITOR_TTS) plays there.
+    subtitle_device: Optional[str] = None
 
 
 def read_env(env_file: str = ".env", environ: Optional[Mapping[str, str]] = None) -> dict[str, str]:
@@ -218,4 +221,5 @@ def load_settings(env_file: str = ".env", environ: Optional[Mapping[str, str]] =
         dub_incoming=dub_incoming,
         dub_device=e.get("DUB_DEVICE"),
         dub_voice=dub_voice,
+        subtitle_device=e.get("SUBTITLE_DEVICE"),
     )

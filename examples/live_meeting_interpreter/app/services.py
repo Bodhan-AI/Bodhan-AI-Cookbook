@@ -1,4 +1,4 @@
-"""Jobs the settings window asks for (device lists, voice preview).
+"""Jobs the settings window asks for (device lists, voice preview, device checks, sound defaults).
 
 They run on the pipeline's asyncio loop when it is up, so they share its PyAudio instance and
 Bodhan client (and with it the rate limiters). If the pipeline isn't running, e.g. it stopped on
@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import json
+import logging
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,13 +17,15 @@ from typing import Any, Awaitable, Callable, Optional, TypeVar
 
 import numpy as np
 
-from app.audio.capture import (default_output_device, device_names, find_input_device, find_output_device,
-                               pyaudio_module)
+from app.audio.capture import (captured_output, default_output_device, device_names, find_input_device,
+                               find_output_device, pyaudio_module)
 from app.audio.playback import Player
+from app.audio.windows_defaults import SoundDefaults, current_defaults, fix_defaults
 from app.bodhan.client import BodhanClient
 from app.config import Settings
 from app.pipeline.text import tidy
 
+log = logging.getLogger(__name__)
 T = TypeVar("T")
 SAMPLE_LINE = "Hello! This is how my voice will sound in the meeting."
 
@@ -41,16 +44,30 @@ Job = Callable[[Tools], Awaitable[T]]
 class Devices:
     microphones: list[str]
     outputs: list[str]
-    default_mic: str
-    default_output: str
+    default_mic: str        # Windows' defaults as PortAudio saw them when the pipeline started,
+    default_output: str     # i.e. what "Windows default" means until the next restart
+    windows: Optional[SoundDefaults] = None  # Windows' defaults right now (None: couldn't ask)
 
 
 async def list_devices(tools: Tools) -> Devices:
     def scan() -> Devices:
         mics, outs = device_names(tools.pa)
+        try:
+            windows: Optional[SoundDefaults] = current_defaults()
+        except Exception as exc:  # not fatal: the window just can't offer the fix
+            log.warning("Could not read Windows' sound defaults: %s", exc)
+            windows = None
         return Devices(mics, outs, str(find_input_device(tools.pa)["name"]),
-                       str(default_output_device(tools.pa)["name"]))
+                       str(default_output_device(tools.pa)["name"]), windows)
     return await asyncio.to_thread(scan)
+
+
+def fix_sound_defaults(output: Optional[str], input: Optional[str]) -> Job[SoundDefaults]:
+    """Make these devices Windows' defaults (None = leave that one alone). Changes a system
+    setting: only ever run when the user presses the button."""
+    async def run(tools: Tools) -> SoundDefaults:
+        return await asyncio.to_thread(fix_defaults, output, input)
+    return run
 
 
 class VoicePreview:
@@ -61,7 +78,7 @@ class VoicePreview:
         self._samples: dict[str, str] = {}
 
     def job(self, lang: str, voice: str, style: Optional[str], device: Optional[str] = None) -> Job[str]:
-        """device: an output name to play on (e.g. the dubbing headphones); default = speakers."""
+        """device: an output name to play on (e.g. the dubbing headphones); default = Windows' default."""
         async def run(tools: Tools) -> str:
             text = self._samples.get(lang)
             if text is None:
@@ -80,33 +97,38 @@ class VoicePreview:
         return run
 
 
-CHECKS_FILE = Path("out") / "dub_device_checks.json"  # device name -> leak gain, so each is tested once
+CHECKS_FILE = Path("out") / "dub_device_checks.json"  # "device -> captured output": leak gain, tested once
 
 
-def checked_gain(device: str, path: Path = CHECKS_FILE) -> Optional[float]:
-    """The remembered leak gain of a device, or None if it hasn't been tested."""
+def _check_key(device: str, captured: str) -> str:
+    """A result holds only for the output it was heard on: subtitles may listen elsewhere later."""
+    return f"{device} -> {captured}" if captured else device
+
+
+def checked_gain(device: str, captured: str = "", path: Path = CHECKS_FILE) -> Optional[float]:
+    """The remembered leak gain of `device` into the `captured` output, or None if not tested."""
     try:
-        return float(json.loads(path.read_text(encoding="utf-8"))[device])
+        return float(json.loads(path.read_text(encoding="utf-8"))[_check_key(device, captured)])
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
-def remember_check(device: str, gain: float, path: Path = CHECKS_FILE) -> None:
+def remember_check(device: str, gain: float, captured: str = "", path: Path = CHECKS_FILE) -> None:
     try:
         checks = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except (OSError, ValueError):
         checks = {}
-    checks[device] = round(gain, 3)
+    checks[_check_key(device, captured)] = round(gain, 3)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(checks, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
-def check_dub_device(device: str) -> Job[float]:
-    """Play a short speech clip on `device` while listening to Windows' default output (what the
-    subtitles hear). Returns how much of the clip came through: above leak.LEAK_GAIN, dubbing
-    there would be transcribed as if the other person said it."""
+def check_dub_device(device: str, subtitle_device: Optional[str] = None) -> Job[float]:
+    """Play a short speech clip on `device` while listening to the output subtitles hear
+    (`subtitle_device`, None = Windows' default). Returns how much of the clip came through:
+    above leak.LEAK_GAIN, dubbing there would be transcribed as if the other person said it."""
     async def run(tools: Tools) -> float:
-        from app.audio.capture import AudioSource, find_default_loopback
+        from app.audio.capture import AudioSource, find_loopback
         from app.audio.leak import check_sound, leak_gain
         from app.audio.wavutil import encode_wav
 
@@ -114,7 +136,8 @@ def check_dub_device(device: str) -> Job[float]:
 
         loop = asyncio.get_running_loop()
         heard: asyncio.Queue = asyncio.Queue()
-        source = await asyncio.to_thread(AudioSource, tools.pa, find_default_loopback(tools.pa), loop, heard)
+        listen = find_loopback(tools.pa, captured_output(tools.pa, subtitle_device))
+        source = await asyncio.to_thread(AudioSource, tools.pa, listen, loop, heard)
         player = await asyncio.to_thread(Player, tools.pa, find_output_device(tools.pa, device))
         tools.quiet.set()  # the subtitle pipeline mustn't hear the check
         try:

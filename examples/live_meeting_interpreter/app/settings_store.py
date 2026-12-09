@@ -22,8 +22,9 @@ if TYPE_CHECKING:
 MANAGED_KEYS = (
     "MY_LANGUAGE", "THEIR_LANGUAGE", "SUBTITLE_SCRIPT", "TTS_VOICE", "TTS_STYLE", "PTT_KEY",
     "MIC_DEVICE", "CABLE_DEVICE", "MONITOR_TTS", "ASR_BACKEND", "LIVE_CAPTION_INTERVAL_S",
-    "DUB_INCOMING", "DUB_DEVICE", "DUB_VOICE",
+    "DUB_INCOMING", "DUB_DEVICE", "DUB_VOICE", "SUBTITLE_DEVICE",
 )
+DEVICE_KEYS = ("MIC_DEVICE", "CABLE_DEVICE", "DUB_DEVICE", "SUBTITLE_DEVICE")  # matched by substring
 SCRIPTS = ("native", "roman", "codemix")
 LIVE_INTERVAL_ON = "2"
 
@@ -153,7 +154,8 @@ class Form:
     dub_incoming: bool = False
     dub_device: str = ""    # "" = none chosen
     dub_voice: str = ""     # "" = automatic (a voice for my_language)
-    captured_output: str = ""  # Windows' default output: subtitles listen to it, so never dub there
+    subtitle_device: str = ""  # "" = Windows' default output
+    captured_output: str = ""  # the output subtitles listen to (subtitle_device, or Windows' default)
 
 
 def validate(form: Form) -> tuple[dict[str, str], list[str]]:
@@ -183,6 +185,12 @@ def validate(form: Form) -> tuple[dict[str, str], list[str]]:
         problems.append("The microphone can't be VB-Cable: interpreting would translate its own voice.")
     if not form.cable_device:
         problems.append("Choose the VB-Cable input the meeting's microphone listens to.")
+    if form.subtitle_device and is_virtual_cable(form.subtitle_device):
+        problems.append("Subtitles can't listen to VB-Cable: that's your translated voice going to the meeting. "
+                        "Choose your speakers or headphones.")
+    elif not form.subtitle_device and form.captured_output and is_virtual_cable(form.captured_output):
+        problems.append("Windows' default output is VB-Cable, so subtitles would hear nothing. Press "
+                        "\"Fix Windows sound defaults\", or choose your speakers under \"Subtitles listen to\".")
     if form.asr_backend not in ("hosted", "local"):
         problems.append("Choose where speech recognition runs.")
     if form.asr_backend == "local" and not (Path(form.local_model_dir) / "model.safetensors").is_file():
@@ -209,6 +217,7 @@ def validate(form: Form) -> tuple[dict[str, str], list[str]]:
         "DUB_INCOMING": "true" if form.dub_incoming else "false",
         "DUB_DEVICE": form.dub_device,
         "DUB_VOICE": form.dub_voice,
+        "SUBTITLE_DEVICE": form.subtitle_device,
     }
     return updates, problems
 
@@ -221,8 +230,8 @@ def dub_device_problems(dub_device: str, cable_device: str, captured_output: str
     if not name:
         return ["Choose where to play their translation, e.g. your headphones."]
     if captured_output and (name in captured_output.lower() or captured_output.lower() in name):
-        return ["Their translation can't play on Windows' default output: subtitles listen there and "
-                "would transcribe it. Choose another device, e.g. headphones."]
+        return ["Their translation can't play where subtitles listen: they would transcribe it. "
+                "Choose another device, e.g. headphones."]
     if is_virtual_cable(dub_device):
         # Every endpoint of VB-Cable ("CABLE Input", "CABLE In 16ch") feeds the meeting's mic.
         return ["Their translation can't play into VB-Cable: the meeting would hear it."]
@@ -249,6 +258,7 @@ def current_values(settings: "Settings") -> dict[str, str]:
         "DUB_INCOMING": "true" if s.dub_incoming else "false",
         "DUB_DEVICE": s.dub_device or "",
         "DUB_VOICE": "" if s.dub_voice == default_voice(s.my_language) else s.dub_voice,
+        "SUBTITLE_DEVICE": s.subtitle_device or "",
     }
 
 
@@ -263,7 +273,7 @@ def changed(updates: Mapping[str, str], settings: "Settings") -> dict[str, str]:
     out = {}
     for key, value in updates.items():
         old = now.get(key, "")
-        if key in ("MIC_DEVICE", "CABLE_DEVICE", "DUB_DEVICE") and old and value and old.lower() in value.lower():
+        if key in DEVICE_KEYS and old and value and old.lower() in value.lower():
             continue
         if key == "LIVE_CAPTION_INTERVAL_S" and (value != "0") == (old != "0"):
             continue  # on stays on, whatever interval .env sets

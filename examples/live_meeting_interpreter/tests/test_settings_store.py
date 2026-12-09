@@ -107,13 +107,41 @@ def test_dubbing_needs_a_device_subtitles_dont_listen_to():
     ok, problems = validate(form(dub_incoming=True, dub_device="Headphones (Realtek(R) Audio)",
                                  captured_output=speakers))
     assert problems == [] and ok["DUB_INCOMING"] == "true" and ok["DUB_DEVICE"].startswith("Headphones")
-    for device, why in (("", "Choose where"), (speakers, "default output"),
+    for device, why in (("", "Choose where"), (speakers, "where subtitles listen"),
                         ("CABLE Input (VB-Audio Virtual Cable)", "meeting would hear it"),
                         ("CABLE In 16ch (VB-Audio Virtual Cable)", "meeting would hear it")):
         _, problems = validate(form(dub_incoming=True, dub_device=device, captured_output=speakers))
         assert any(why in p for p in problems), (device, problems)
     _, problems = validate(form(dub_incoming=False, dub_device=speakers, captured_output=speakers))
     assert problems == []  # switched off: the device isn't used
+
+
+def test_subtitles_never_listen_to_vb_cable():
+    speakers, cable = "Speakers (Realtek(R) Audio)", "CABLE Input (VB-Audio Virtual Cable)"
+    ok, problems = validate(form(subtitle_device=speakers, captured_output=speakers))
+    assert problems == [] and ok["SUBTITLE_DEVICE"] == speakers
+    _, problems = validate(form(subtitle_device=cable, captured_output=cable))
+    assert any("can't listen to VB-Cable" in p for p in problems)
+    _, problems = validate(form(subtitle_device="", captured_output=cable))  # the installer's default
+    assert any("Fix Windows sound defaults" in p for p in problems)
+    ok, problems = validate(form(subtitle_device="", captured_output=speakers))
+    assert problems == [] and ok["SUBTITLE_DEVICE"] == ""
+
+
+def test_dubbing_checks_against_the_chosen_subtitle_device():
+    headphones = "Headphones (USB Audio)"
+    _, problems = validate(form(dub_incoming=True, dub_device=headphones, subtitle_device=headphones,
+                                captured_output=headphones))
+    assert any("where subtitles listen" in p for p in problems)
+
+
+def test_subtitle_device_only_saved_when_changed():
+    from tests.test_client import settings
+    s = settings(subtitle_device="Speakers")
+    updates, _ = validate(form(subtitle_device="Speakers (Realtek(R) Audio)"))
+    assert "SUBTITLE_DEVICE" not in changed(updates, s)  # same device by substring
+    updates, _ = validate(form(subtitle_device=""))
+    assert changed(updates, s)["SUBTITLE_DEVICE"] == ""  # back to Windows default
 
 
 def test_dub_settings_only_saved_when_changed():

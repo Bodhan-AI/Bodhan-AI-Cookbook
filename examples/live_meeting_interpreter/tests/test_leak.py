@@ -29,13 +29,21 @@ def test_other_speech_does_not_count():
 def test_device_checks_are_remembered(tmp_path):
     from app.services import checked_gain, remember_check
     path = tmp_path / "checks.json"
-    assert checked_gain("Headphones", path) is None
-    remember_check("Headphones (USB Audio)", 0.0012, path)
-    remember_check("AI Noise-cancelling Output (ASUS Utility)", 0.955, path)
-    assert checked_gain("Headphones (USB Audio)", path) == 0.001
-    assert checked_gain("AI Noise-cancelling Output (ASUS Utility)", path) == 0.955
+    assert checked_gain("Headphones", path=path) is None
+    remember_check("Headphones (USB Audio)", 0.0012, path=path)
+    remember_check("AI Noise-cancelling Output (ASUS Utility)", 0.955, path=path)
+    assert checked_gain("Headphones (USB Audio)", path=path) == 0.001
+    assert checked_gain("AI Noise-cancelling Output (ASUS Utility)", path=path) == 0.955
     path.write_text("not json", encoding="utf-8")
-    assert checked_gain("Headphones (USB Audio)", path) is None  # a broken file means: test again
+    assert checked_gain("Headphones (USB Audio)", path=path) is None  # a broken file means: test again
+
+
+def test_device_checks_hold_only_for_the_output_they_were_heard_on(tmp_path):
+    from app.services import checked_gain, remember_check
+    path = tmp_path / "checks.json"
+    remember_check("Headphones", 0.0, captured="Speakers", path=path)
+    assert checked_gain("Headphones", captured="Speakers", path=path) == 0.0
+    assert checked_gain("Headphones", captured="AI Noise-cancelling Output", path=path) is None  # test again
 
 
 def test_silence_and_short_audio():

@@ -1,8 +1,9 @@
 """Settings window (tkinter, opened from the bar's right-click menu).
 
-Languages, voice (with a spoken preview), push-to-talk key, devices, speech-recognition engine
-and a live latency readout. "Save and restart" writes the managed lines of .env and restarts
-the pipelines; nothing else in .env changes.
+Languages, voice (with a spoken preview), push-to-talk key, devices (and a fix for Windows'
+sound defaults after the VB-Cable installer), speech-recognition engine and a live latency
+readout. "Save and restart" writes the managed lines of .env and restarts the pipelines;
+nothing else in .env changes.
 
 Runs on the Tk thread and never blocks it: device lists and previews are futures, polled with
 after().
@@ -17,6 +18,7 @@ from typing import Callable, Optional
 
 from app.audio.capture import is_virtual_cable
 from app.audio.leak import LEAK_GAIN
+from app.audio.windows_defaults import SoundDefaults, fix_targets, match_name, needs_fix
 from app.bodhan.languages import default_voice, language_name
 from app.config import Settings
 from app.hotkey import key_label
@@ -34,6 +36,10 @@ ERROR = "#b3261e"
 SCRIPT_LABELS = {"native": "Native script", "roman": "Roman letters", "codemix": "Mixed (code-mix)"}
 NEUTRAL = "Neutral"
 NO_DEVICE = "(none)"
+DEFAULT = "Windows default"
+MEETING_NOTE = ("Meet/Zoom must play where subtitles listen: set its speaker to that device, or to "
+                "“Same as system” for Windows default.")
+DUB_NOTE = "Needs a device subtitles can't hear, e.g. USB or Bluetooth headphones. Save tests it with a short voice clip."
 
 
 def _lang_label(code: str) -> str:
@@ -45,9 +51,12 @@ class SettingsWindow:
                  devices: Callable[[], "concurrent.futures.Future[Devices]"],
                  preview: Callable[[str, str, Optional[str], Optional[str]], "concurrent.futures.Future[str]"],
                  on_save: Callable[[dict[str, str]], None], on_close: Callable[[], None],
-                 check_device: Callable[[str], "concurrent.futures.Future[float]"]) -> None:
+                 check_device: Callable[[str, str, str], "concurrent.futures.Future[float]"],
+                 fix_defaults: Callable[[Optional[str], Optional[str]],
+                                        "concurrent.futures.Future[SoundDefaults]"]) -> None:
         self.s = settings
-        self._check_device = check_device
+        self._check_device = check_device  # (dub device, subtitle device, captured output name)
+        self._fix = fix_defaults
         self._locked = set(locked)
         self._stats = stats
         self._preview = preview
@@ -57,7 +66,15 @@ class SettingsWindow:
         self._capturing = False
         self._closed = False
         self._timers: set[str] = set()  # pending after() ids, cancelled on close
-        self._captured = ""  # Windows' default output, once the device list is in
+        # Filled in once the device list is in:
+        self._outputs: list[str] = []      # real outputs (no VB-Cable)
+        self._mics: list[str] = []         # real microphones
+        self._default_output = ""          # Windows' defaults as they are now
+        self._default_mic = ""
+        self._windows: Optional[SoundDefaults] = None  # None: couldn't ask Windows
+        self._fix_to: tuple[Optional[str], Optional[str]] = (None, None)
+        self._fixing = False
+        self._restart_needed = False       # Windows' defaults changed under the running pipeline
 
         self.win = tk.Toplevel(parent)
         self.win.title("Live interpreter settings")
@@ -107,9 +124,19 @@ class SettingsWindow:
                       text=f"Set in the window that started the app, so not changeable here: "
                            f"{', '.join(sorted(self._locked))}.").grid(row=0, column=0, columnspan=2,
                                                                       sticky="w", pady=(0, 8))
+        # Windows' sound defaults: a banner, only while they are VB-Cable (what its installer does).
+        # Two lines across the top: in a column it would push Save down under the subtitle bar.
+        self.fix_row = ttk.Frame(body)
+        self.fix_row.columnconfigure(1, weight=1)
+        self.fix_btn = ttk.Button(self.fix_row, text="Fix Windows sound defaults", command=self._fix_defaults)
+        self.fix_btn.grid(row=0, column=0, sticky="nw", padx=(0, 12))
+        self.fix_note = ttk.Label(self.fix_row, foreground=ERROR, wraplength=860, justify="left", text="")
+        self.fix_note.grid(row=0, column=1, sticky="w")
+        self.fix_row.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 10))
+        self.fix_row.grid_remove()
         left, right = ttk.Frame(body), ttk.Frame(body)
-        left.grid(row=1, column=0, sticky="nsew", padx=(0, 12))
-        right.grid(row=1, column=1, sticky="nsew")
+        left.grid(row=2, column=0, sticky="nsew", padx=(0, 12))
+        right.grid(row=2, column=1, sticky="nsew")
         for col in (left, right):
             col.columnconfigure(0, weight=1)
 
@@ -142,7 +169,7 @@ class SettingsWindow:
         preview_row = ttk.Frame(voice)
         self.preview_btn = ttk.Button(preview_row, text="Preview", command=self._start_preview)
         self.preview_btn.pack(side="left")
-        self.preview_note = ttk.Label(preview_row, foreground=MUTED, text="Plays a sample line on your speakers.")
+        self.preview_note = ttk.Label(preview_row, foreground=MUTED, text="Plays a sample line where you hear the meeting.")
         self.preview_note.pack(side="left", padx=10)
         preview_row.grid(row=2, column=1, sticky="w", pady=(4, 0))
         ptt_row = ttk.Frame(voice)
@@ -171,30 +198,31 @@ class SettingsWindow:
         self._row(dub, 2, "Voice", self.dub_voice)
         self.dub_preview_btn = ttk.Button(dub, text="Preview", command=self._start_dub_preview)
         self.dub_preview_btn.grid(row=0, column=1, sticky="e", pady=3)
-        self.dub_note = ttk.Label(dub, foreground=MUTED, wraplength=440, justify="left",
-                                  text="Needs a device subtitles can't hear, e.g. USB or Bluetooth headphones. "
-                                       "Save tests it with a short voice clip.")
+        self.dub_note = ttk.Label(dub, foreground=MUTED, wraplength=440, justify="left", text=DUB_NOTE)
         self.dub_note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 0))
 
         # Devices
         dev = self._section(right, "Devices", 0)
+        self.listen = self._combo(dev, ["Loading…"], "Loading…")
         self.mic = self._combo(dev, ["Loading…"], "Loading…")
         self.cable = self._combo(dev, ["Loading…"], "Loading…")
-        self.mic.configure(state="disabled")
-        self.cable.configure(state="disabled")
+        for box in (self.listen, self.mic, self.cable):
+            box.configure(state="disabled")
+        self.listen.bind("<<ComboboxSelected>>", lambda _e: self._listen_changed())
+        self.mic.bind("<<ComboboxSelected>>", lambda _e: self._update_fix())
         self.monitor = tk.BooleanVar(value=s.monitor_tts)
-        self._row(dev, 0, "Microphone", self.mic)
-        self._row(dev, 1, "Meeting mic (VB-Cable)", self.cable)
-        self.monitor_box = ttk.Checkbutton(dev, text="Also play my translated voice on my speakers",
+        self._row(dev, 0, "Subtitles listen to", self.listen)
+        self._row(dev, 1, "Microphone", self.mic)
+        self._row(dev, 2, "Meeting mic (VB-Cable)", self.cable)
+        self.monitor_box = ttk.Checkbutton(dev, text="Also play my translated voice where I hear the meeting",
                                            variable=self.monitor)
-        self.monitor_box.grid(row=2, column=1, sticky="w", pady=3)
-        self.dev_note = ttk.Label(dev, foreground=MUTED, wraplength=440, justify="left",
-                                  text="Subtitles listen to Windows' default output.")
-        self.dev_note.grid(row=3, column=0, columnspan=2, sticky="w")
+        self.monitor_box.grid(row=3, column=1, sticky="w", pady=3)
+        self.dev_note = ttk.Label(dev, foreground=MUTED, wraplength=440, justify="left", text=MEETING_NOTE)
+        self.dev_note.grid(row=4, column=0, columnspan=2, sticky="w")
 
         # Engine: full width under both columns, one row of controls, readout wide and short
         eng = ttk.LabelFrame(body, text="Speech recognition", padding=(12, 8))
-        eng.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, 6))
+        eng.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(0, 6))
         self.backend = tk.StringVar(value=s.asr_backend)
         radios = ttk.Frame(eng)
         ttk.Label(radios, text="Runs on").pack(side="left", padx=(0, 12))
@@ -214,7 +242,7 @@ class SettingsWindow:
 
         # Problems on the left of the buttons, in one row
         buttons = ttk.Frame(body)
-        buttons.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        buttons.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(4, 0))
         buttons.columnconfigure(0, weight=1)
         self.problems = ttk.Label(buttons, foreground=ERROR, wraplength=760, justify="left", text="")
         self.problems.grid(row=0, column=0, sticky="w")
@@ -306,45 +334,161 @@ class SettingsWindow:
             log.warning("Could not list audio devices: %s", exc)
             self.dev_note.configure(text=f"Couldn't list devices ({exc}). The current ones are kept.",
                                     foreground=ERROR)
-            self._fill_devices([], [], self.s.mic_device or "", self.s.cable_device)
-            self._fill_dub([])
+            self._fill_devices([])
+            self._fill_dub()
             return
-        mics = [m for m in d.microphones if not is_virtual_cable(m)]
+        self._outputs = [o for o in d.outputs if not is_virtual_cable(o)]
+        self._mics = [m for m in d.microphones if not is_virtual_cable(m)]
         cables = [o for o in d.outputs if is_virtual_cable(o)]
-        self._captured = d.default_output
-        self._fill_devices(mics, cables, d.default_mic, self.s.cable_device)
-        self._fill_dub([o for o in d.outputs if not is_virtual_cable(o) and o != d.default_output])
+        w = self._windows = d.windows
+        # "Windows default" means what Windows says now: that's what the app uses after Save.
+        self._default_output = (w.output if w and w.output else "") or d.default_output
+        self._default_mic = (w.input if w and w.input else "") or d.default_mic
+        self._restart_needed = bool(w) and any(
+            now and match_name(now, [then]) is None
+            for now, then in ((w.output, d.default_output), (w.input, d.default_mic)))
+        self._fill_devices(cables)
+        self._fill_dub()
         if not cables:
             self.dev_note.configure(text="VB-Cable isn't installed, so the meeting can't hear you. See README.",
                                     foreground=ERROR)
-        elif is_virtual_cable(d.default_mic) and not self.s.mic_device:
+        elif w is None and is_virtual_cable(d.default_mic) and not self.s.mic_device:
             self.dev_note.configure(text="Windows' default microphone is VB-Cable, which turns interpreting "
                                          "off. Choose your real microphone above.", foreground=ERROR)
+        elif self._restart_needed and not needs_fix(w):
+            self.dev_note.configure(text="Windows' sound defaults changed since the app started. "
+                                         "Save and restart to use them.", foreground=MUTED)
+        self._update_fix()
 
-    def _fill_devices(self, mics: list[str], cables: list[str], default_mic: str, cable: str) -> None:
-        default_label = f"Windows default ({default_mic})" if default_mic else "Windows default"
-        current_mic = next((m for m in mics if self.s.mic_device and self.s.mic_device.lower() in m.lower()),
-                           self.s.mic_device or default_label)
-        self.mic.configure(values=[default_label] + mics, state="readonly")
-        self.mic.set(current_mic)
-        current_cable = next((c for c in cables if cable.lower() in c.lower()), cable)
-        self.cable.configure(values=cables or [cable], state="readonly")
+    @staticmethod
+    def _default_label(name: str) -> str:
+        return f"{DEFAULT} ({name})" if name else DEFAULT
+
+    @staticmethod
+    def _choice(box: ttk.Combobox) -> str:
+        """The device chosen in a picker; "" for Windows default (or not loaded yet)."""
+        value = box.get()
+        return "" if value.startswith(DEFAULT) or value == "Loading…" else value
+
+    def _captured_name(self) -> str:
+        """The output subtitles will listen to after Save ("" until the device list is in)."""
+        return self._choice(self.listen) or self._default_output
+
+    def _fill_devices(self, cables: list[str]) -> None:
+        s = self.s
+        for box, devices, configured, default in (
+                (self.listen, self._outputs, s.subtitle_device or "", self._default_output),
+                (self.mic, self._mics, s.mic_device or "", self._default_mic)):
+            label = self._default_label(default)
+            current = next((x for x in devices if configured and configured.lower() in x.lower()),
+                           configured or label)  # configured but not connected: keep it
+            box.configure(values=[label] + devices, state="readonly")
+            box.set(current)
+        current_cable = next((c for c in cables if s.cable_device.lower() in c.lower()), s.cable_device)
+        self.cable.configure(values=cables or [s.cable_device], state="readonly")
         self.cable.set(current_cable)
-        for key, box in (("MIC_DEVICE", self.mic), ("CABLE_DEVICE", self.cable)):
+        for key, box in (("SUBTITLE_DEVICE", self.listen), ("MIC_DEVICE", self.mic), ("CABLE_DEVICE", self.cable)):
             if key in self._locked:
                 box.configure(state="disabled")
 
-    def _fill_dub(self, outputs: list[str]) -> None:
+    def _relabel_defaults(self) -> None:
+        """After the fix: "Windows default (…)" names the new devices."""
+        for box, name in ((self.listen, self._default_output), (self.mic, self._default_mic)):
+            values = list(box.cget("values"))
+            if values and values[0].startswith(DEFAULT):
+                was_default = box.get() == values[0]
+                values[0] = self._default_label(name)
+                box.configure(values=values)
+                if was_default:
+                    box.set(values[0])
+
+    def _listen_changed(self) -> None:
+        self._fill_dub()
+        self._update_fix()
+
+    def _fill_dub(self) -> None:
         """Outputs their spoken translation may use: not VB-Cable, not where subtitles listen."""
-        configured = self.s.dub_device or ""
-        current = next((o for o in outputs if configured and configured.lower() in o.lower()), configured)
+        captured = self._captured_name()
+        outputs = [o for o in self._outputs if o != captured]
+        chosen = self._dub_device_choice() or (self.s.dub_device or "")
+        current = next((o for o in outputs if chosen and chosen.lower() in o.lower()), "")
+        if not current and chosen and not (captured and chosen.lower() in captured.lower()):
+            current = chosen  # configured but not connected: keep it
         values = [NO_DEVICE] + outputs + ([current] if current and current not in outputs else [])
         self.dub_device.configure(values=values, state="disabled" if "DUB_DEVICE" in self._locked else "readonly")
         self.dub_device.set(current or NO_DEVICE)
-        if not outputs:
+        if outputs:
+            self.dub_note.configure(text=DUB_NOTE, foreground=MUTED)
+        else:
             self.dub_note.configure(text="Your only output is where subtitles listen. Plug in headphones "
                                          "(or set the meeting to play elsewhere) to use this.", foreground=MUTED)
         self._sync()
+
+    # ------------------------------------------------------ Windows' sound defaults
+
+    def _update_fix(self) -> None:
+        """Offer the fix while Windows' default output or mic is VB-Cable, naming what it will do."""
+        w = self._windows
+        if w is None or self._fixing:
+            return
+        if not needs_fix(w):
+            self.fix_btn.grid_remove()
+            if self._restart_needed and self.fix_note.cget("text"):
+                return  # keep "Done: …" visible
+            self.fix_row.grid_remove()
+            return
+        out, inp = self._fix_to = fix_targets(self._outputs, self._mics, w,
+                                              self._choice(self.listen), self._choice(self.mic))
+        if is_virtual_cable(w.output):
+            why = (f"VB-Cable's installer made it Windows' speaker{' and mic' if is_virtual_cable(w.input) else ''}"
+                   ": you hear nothing, and the meeting hears your PC.")
+        else:
+            why = "VB-Cable's installer made it Windows' mic, which turns interpreting off."
+        targets = [t for t in (out, inp) if t]
+        what = (f" The fix makes {' and '.join(targets)} the default{'s' if len(targets) > 1 else ''}."
+                if targets else " Connect speakers or a microphone first.")
+        self.fix_note.configure(text=why + what, foreground=ERROR)
+        self.fix_btn.configure(state="normal" if targets else "disabled")
+        self.fix_btn.grid()
+        self.fix_row.grid()
+
+    def _fix_defaults(self) -> None:
+        out, inp = self._fix_to
+        if not (out or inp):
+            return
+        self._fixing = True
+        self.fix_btn.configure(state="disabled")
+        self.fix_note.configure(text="Changing Windows' sound defaults…", foreground=MUTED)
+        self._wait_fix(self._fix(out, inp))
+
+    def _wait_fix(self, future: "concurrent.futures.Future[SoundDefaults]") -> None:
+        if self._closed:
+            return
+        if not future.done():
+            self._later(150, lambda: self._wait_fix(future))
+            return
+        self._fixing = False
+        try:
+            w = future.result()
+        except Exception as exc:
+            log.warning("Could not change Windows' sound defaults: %s", exc)
+            self.fix_btn.configure(state="normal")
+            self.fix_note.configure(text=f"Couldn't change them: {exc} Or use Windows' Sound settings.",
+                                    foreground=ERROR)
+            return
+        self._windows = w
+        self._restart_needed = True  # the running pipeline still sees the old defaults
+        self._default_output = w.output or self._default_output
+        self._default_mic = w.input or self._default_mic
+        self._relabel_defaults()
+        self._fill_dub()
+        self.problems.configure(text="")
+        if needs_fix(w):
+            self._update_fix()
+            return
+        self.fix_note.configure(text=f"Done: Windows now plays on {w.output} and records from {w.input}. "
+                                     "Save and restart to use them.", foreground=MUTED)
+        self._update_fix()
 
     def _voice_code(self, box: Optional[ttk.Combobox] = None) -> str:
         """"" for automatic, else the voice name."""
@@ -355,7 +499,8 @@ class SettingsWindow:
         theirs = self._code(self.theirs, self._their_codes, self.s.their_language)
         voice = self._voice_code() or default_voice(theirs)
         style = None if self.style.get() == NEUTRAL else self.style.get()
-        self._run_preview(self.preview_btn, self.preview_note, theirs, voice, style, None)
+        # Where you hear the meeting (named: the pipeline may still see Windows' old default)
+        self._run_preview(self.preview_btn, self.preview_note, theirs, voice, style, self._captured_name() or None)
 
     def _start_dub_preview(self) -> None:
         mine = self._code(self.mine, self._mine_codes, self.s.my_language)
@@ -431,9 +576,7 @@ class SettingsWindow:
     def form(self) -> Form:
         s = self.s
         script = next((k for k, v in SCRIPT_LABELS.items() if v == self.script.get()), s.subtitle_script)
-        mic = self.mic.get()
-        mic_device = "" if mic.startswith("Windows default") or mic == "Loading…" else mic
-        cable = self.cable.get()
+        mic, listen, cable = self.mic.get(), self.listen.get(), self.cable.get()
         return Form(
             my_language=self._code(self.mine, self._mine_codes, s.my_language),
             their_language=self._code(self.theirs, self._their_codes, s.their_language),
@@ -441,7 +584,7 @@ class SettingsWindow:
             voice=self._voice_code(),
             style="" if self.style.get() == NEUTRAL else self.style.get(),
             ptt_key=self._ptt,
-            mic_device=mic_device if mic != "Loading…" else (s.mic_device or ""),
+            mic_device=self._choice(self.mic) if mic != "Loading…" else (s.mic_device or ""),
             cable_device=s.cable_device if cable == "Loading…" else cable,
             monitor_tts=bool(self.monitor.get()),
             asr_backend=self.backend.get(),
@@ -450,7 +593,8 @@ class SettingsWindow:
             dub_incoming=bool(self.dub_on.get()),
             dub_device=self._dub_device_choice() if self.dub_device.get() != "Loading…" else (s.dub_device or ""),
             dub_voice=self._voice_code(self.dub_voice),
-            captured_output=self._captured,
+            subtitle_device=self._choice(self.listen) if listen != "Loading…" else (s.subtitle_device or ""),
+            captured_output=self._captured_name(),
         )
 
     def _save(self) -> None:
@@ -462,15 +606,16 @@ class SettingsWindow:
         for key in self._locked:  # the shell's value wins anyway: don't make it permanent in .env
             updates.pop(key, None)
         updates = changed(updates, self.s)
-        if not updates:
+        if not updates and not self._restart_needed:  # new Windows defaults need a restart, nothing more
             self.problems.configure(text="Nothing changed.", foreground=MUTED)
             return
-        if form.dub_incoming and ("DUB_INCOMING" in updates or "DUB_DEVICE" in updates):
+        if form.dub_incoming and {"DUB_INCOMING", "DUB_DEVICE", "SUBTITLE_DEVICE"} & set(updates):
             # A device can be "separate" yet mixed back into the speakers: test it for real.
             self.save_btn.configure(state="disabled")
             self.problems.configure(text=f"Checking that subtitles can't hear {form.dub_device} "
                                          "(plays a short voice clip on it)…", foreground=MUTED)
-            self._wait_check(self._check_device(form.dub_device), form.dub_device, updates)
+            self._wait_check(self._check_device(form.dub_device, form.subtitle_device, form.captured_output),
+                             form.dub_device, updates)
             return
         self._finish_save(updates)
 

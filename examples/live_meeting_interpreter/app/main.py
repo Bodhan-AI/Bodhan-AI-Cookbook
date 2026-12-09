@@ -20,8 +20,8 @@ import threading
 from typing import Callable, Optional, TypeVar
 
 from app.asr import HostedTranscriber, LocalTranscriber, Transcriber
-from app.audio.capture import (AudioSource, default_output_device, find_default_loopback,
-                               find_input_device, find_output_device, is_virtual_cable, pyaudio_module)
+from app.audio.capture import (AudioSource, captured_output, default_output_device, find_input_device,
+                               find_loopback, find_output_device, is_virtual_cable, pyaudio_module)
 from app.audio.playback import Player
 from app.audio.vad import make_segmenter
 from app.bodhan.client import BodhanClient
@@ -32,8 +32,9 @@ from app.pipeline.incoming import IncomingSubtitles
 from app.pipeline.common import UI
 from app.pipeline.dubbing import DubbingUI, IncomingDubber
 from app.pipeline.outgoing import FLUSH, OutgoingInterpreter
-from app.services import (Devices, Job, Tools, VoicePreview, check_dub_device, list_devices, remember_check,
-                          run_standalone)
+from app.audio.windows_defaults import SoundDefaults
+from app.services import (Devices, Job, Tools, VoicePreview, check_dub_device, fix_sound_defaults, list_devices,
+                          remember_check, run_standalone)
 from app.session import RecordingUI, SessionRecorder
 from app.settings_store import locked_keys, write_env
 from app.stats import LatencyStats
@@ -118,10 +119,19 @@ class App:
                 captions = RecordingUI(ui, recorder)
                 log.info("Recording this session to %s", recorder.path)
             asr = await self._transcriber(client)
+            # Where you hear the meeting: subtitles listen to it, and your translated voice can play there.
+            try:
+                speakers = captured_output(pa, s.subtitle_device)
+            except RuntimeError:
+                if self.mode != "interpret":
+                    raise
+                speakers = default_output_device(pa)  # only for MONITOR_TTS
             if self.mode in ("both", "subtitles"):
-                speakers = default_output_device(pa)
                 if s.cable_device.lower() in speakers["name"].lower() or is_virtual_cable(str(speakers["name"])):
-                    raise RuntimeError("Windows default output is VB-Cable; set it back to your headphones.")
+                    raise RuntimeError(
+                        "Subtitles are set to listen to VB-Cable. Right-click → Settings… to choose your speakers."
+                        if s.subtitle_device else
+                        "Windows' default output is VB-Cable. Right-click → Settings… → Fix Windows sound defaults.")
                 dubber = await self._make_dubber(tools, str(speakers["name"]), status, players)
                 if self._on_dubbing:
                     self._on_dubbing(dubber is not None)
@@ -134,7 +144,7 @@ class App:
                 def gate() -> bool:  # PortAudio thread: only reads two flags
                     return not tools.quiet.is_set() and not (s.monitor_tts and tts_playing.is_set())
 
-                src = AudioSource(pa, find_default_loopback(pa), loop, q, gate=gate)
+                src = AudioSource(pa, find_loopback(pa, speakers), loop, q, gate=gate)
                 src.start()
                 sources.append(src)
                 incoming = IncomingSubtitles(s, client, asr, captions, make_segmenter(s.vad))
@@ -146,9 +156,9 @@ class App:
                 mic_device = find_input_device(pa, s.mic_device)
                 if is_virtual_cable(str(mic_device["name"])):
                     # recording the cable we play into would re-translate our own voice forever
-                    log.error("Microphone is %r (VB-Cable). Set your real mic as the Windows default "
-                              "input, or set MIC_DEVICE in .env.", mic_device["name"])
-                    status.append("Interpreting off: mic is VB-Cable, set MIC_DEVICE")
+                    log.error("Microphone is %r (VB-Cable). Fix Windows' sound defaults or choose your mic "
+                              "in Settings (MIC_DEVICE).", mic_device["name"])
+                    status.append("Interpreting off: mic is VB-Cable, fix it in Settings…")
                     meeting = None
                 else:
                     try:
@@ -159,7 +169,7 @@ class App:
                         meeting = None
                 if meeting is not None:
                     players.append(meeting)
-                    monitor = Player(pa, default_output_device(pa)) if s.monitor_tts else None
+                    monitor = Player(pa, speakers) if s.monitor_tts else None
                     if monitor:
                         players.append(monitor)
                     ptt = threading.Event()
@@ -240,16 +250,16 @@ class App:
             log.error("Not dubbing onto %r: %s", name, problems[0])
             status.append("Speaking their side: off (unsafe device, see Settings)")
             return None
-        gain = checked_gain(name)
+        gain = checked_gain(name, captured)
         if gain is None:
             log.info("Testing that subtitles can't hear %r (a short voice clip on it)", name)
             try:
-                gain = await check_dub_device(name)(tools)
+                gain = await check_dub_device(name, s.subtitle_device)(tools)
             except Exception as exc:
                 log.error("Could not test %r: %s", name, exc)
                 status.append("Speaking their side: off (device test failed)")
                 return None
-            remember_check(name, gain)
+            remember_check(name, gain, captured)
         if gain > LEAK_GAIN:
             log.error("Not dubbing onto %r: the subtitle capture hears it (gain %.2f)", name, gain)
             status.append("Speaking their side: off (subtitles can hear that device)")
@@ -355,24 +365,30 @@ class Controller:
                     device: Optional[str]) -> concurrent.futures.Future[str]:
             return self._run(self._preview.job(lang, voice, style, device))
 
-        def check_device(device: str) -> concurrent.futures.Future[float]:
-            future = self._run(check_dub_device(device))
+        def check_device(device: str, subtitle_device: str, captured: str) -> concurrent.futures.Future[float]:
+            future = self._run(check_dub_device(device, subtitle_device or None))
             # Remember the result, so the restart after saving doesn't test the device again.
-            future.add_done_callback(lambda f: f.exception() is None and remember_check(device, f.result()))
+            future.add_done_callback(
+                lambda f: f.exception() is None and remember_check(device, f.result(), captured))
             return future
 
+        def fix_defaults(output: Optional[str], input: Optional[str]) -> concurrent.futures.Future[SoundDefaults]:
+            return self._run(fix_sound_defaults(output, input))
+
         self._window = SettingsWindow(self.overlay.root, self.settings, locked_keys(self.environ), self.stats,
-                                      devices, preview, self.apply, closed, check_device)
+                                      devices, preview, self.apply, closed, check_device, fix_defaults)
 
     def apply(self, updates: dict[str, str]) -> None:
-        try:
-            write_env(self.env_file, updates)
-        except OSError as exc:
-            log.error("Could not save settings to %s: %s", self.env_file, exc)
-            self.overlay.set_status(f"Couldn't save settings: {exc}")
-            return
-        log.info("Settings saved to %s: %s", self.env_file,
-                 ", ".join(f"{k}={v}" for k, v in sorted(updates.items())))  # managed keys only: no secrets
+        """Save the changed settings (none: Windows' sound defaults changed) and restart."""
+        if updates:
+            try:
+                write_env(self.env_file, updates)
+            except OSError as exc:
+                log.error("Could not save settings to %s: %s", self.env_file, exc)
+                self.overlay.set_status(f"Couldn't save settings: {exc}")
+                return
+            log.info("Settings saved to %s: %s", self.env_file,
+                     ", ".join(f"{k}={v}" for k, v in sorted(updates.items())))  # managed keys only: no secrets
         self.overlay.set_status("Restarting with the new settings…", active=True)
         threading.Thread(target=self._restart, name="restart", daemon=True).start()
 

@@ -1,7 +1,7 @@
 """Windows audio capture (WASAPI) via PyAudioWPatch.
 
-- Meeting audio: WASAPI *loopback* of the default output device, i.e. whatever
-  Meet/Zoom plays to your headphones. Your own voice is not in it.
+- Meeting audio: WASAPI *loopback* of an output device (Windows' default, or SUBTITLE_DEVICE),
+  i.e. whatever Meet/Zoom plays to your headphones. Your own voice is not in it.
 - Your voice: the microphone, only while push-to-talk is held (see `gate`).
 
 Gotcha: WASAPI loopback delivers NO callbacks while nothing is playing, so
@@ -57,14 +57,33 @@ def is_virtual_cable(device_name: str) -> bool:
     return "vb-audio" in name or name.startswith("cable ")
 
 
-def find_default_loopback(pa) -> Device:
-    speakers = default_output_device(pa)
+def find_loopback(pa, speakers: Device) -> Device:
+    """The loopback endpoint that records what plays on `speakers`."""
     if speakers.get("isLoopbackDevice"):
         return speakers
-    for dev in pa.get_loopback_device_info_generator():
+    loopbacks = list(pa.get_loopback_device_info_generator())
+    for dev in loopbacks:  # exact first: one name can be part of another
+        if dev["name"] == f"{speakers['name']} [Loopback]":
+            return dev
+    for dev in loopbacks:
         if speakers["name"] in dev["name"]:
             return dev
-    raise RuntimeError(f"No WASAPI loopback device found for default output {speakers['name']!r}")
+    raise RuntimeError(f"No WASAPI loopback device found for {speakers['name']!r}")
+
+
+def find_default_loopback(pa) -> Device:
+    return find_loopback(pa, default_output_device(pa))
+
+
+def captured_output(pa, subtitle_device: Optional[str]) -> Device:
+    """The output subtitles listen to: SUBTITLE_DEVICE if set, else Windows' default output."""
+    if not subtitle_device:
+        return default_output_device(pa)
+    try:
+        return find_output_device(pa, subtitle_device)
+    except RuntimeError:
+        raise RuntimeError(f"The output subtitles listen to ({subtitle_device}) isn't connected. "
+                           "Right-click → Settings… to choose another.") from None
 
 
 def find_input_device(pa, name_contains: Optional[str] = None) -> Device:

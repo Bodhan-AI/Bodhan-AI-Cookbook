@@ -13,7 +13,7 @@ It uses three Bodhan models: Indic-Transcribe (speech → text), Indic-Translate
 ## How it works
 
 ```
-THEIR SIDE  meeting audio (Windows default output)
+THEIR SIDE  meeting audio (Windows default output, or the one chosen in Settings)
             → WASAPI loopback → Silero VAD → Indic-Transcribe → Indic-Translate → subtitle bar
                                                                        └→ (optional) Indic-Speak → your earphones
 
@@ -64,7 +64,7 @@ No git? On the repository page, choose **Code → Download ZIP**, unzip it, and 
 1. Download it from [vb-audio.com/Cable](https://vb-audio.com/Cable/), unzip it, right-click `VBCABLE_Setup_x64.exe` → **Run as administrator**, click **Install Driver**, then **reboot**.
    - It adds a virtual speaker, "CABLE Input", which the app plays your translated voice into.
    - It also adds a virtual microphone, "CABLE Output", which the meeting uses as your mic.
-2. **The installer makes the cable your Windows default speaker and microphone. Change them back.** Press **Win+R**, type `mmsys.cpl`, press Enter, then:
+2. **The installer makes the cable your Windows default speaker and microphone. Change them back.** The app can do it for you: once it runs ([Run](#run)), right-click the bar → **Settings…** → **Fix Windows sound defaults**, then **Save and restart**. Or by hand now: press **Win+R**, type `mmsys.cpl`, press Enter, then:
    - On the **Playback** tab, right-click your speakers or headphones → **Set as Default Device**.
    - On the **Recording** tab, right-click your real microphone → **Set as Default Device**.
    - Use "Set as Default Device", not "Set as Default Communication Device". The second one only changes the default for calls, which the app doesn't use.
@@ -190,8 +190,9 @@ There is one window: **the subtitle bar** at the bottom of the screen. It is alw
 Right-click the bar → **Settings…**:
 
 - **Languages:** what you speak, what they speak, and the subtitle script.
-- **Interpreting (what they hear):** voice and style, with **Preview** (plays a sample line on your speakers), and the push-to-talk key (press **Change…**, then the key).
-- **Devices:** your microphone and the VB-Cable input the meeting listens to.
+- **Interpreting (what they hear):** voice and style, with **Preview** (plays a sample line where you hear the meeting), and the push-to-talk key (press **Change…**, then the key).
+- **Devices:** the output the subtitles listen to (Windows' default, or a device you choose), your microphone, and the VB-Cable input the meeting listens to.
+- **Fix Windows sound defaults:** shown at the top only while VB-Cable is Windows' default speaker or mic (its installer does that). One click makes your real speakers and mic the defaults again, the ones chosen under Devices if you chose any. Nothing changes until you press it. Then **Save and restart**.
 - **Their side, spoken to you:** dubbing; see below.
 - **Speech recognition:** Bodhan cloud or your GPU, and live captions. Underneath is a readout of recent timings per stage.
 
@@ -212,18 +213,18 @@ The Markdown and SRT files are written when you quit. `python -m tools.export_se
 ## Live meeting setup
 
 **Before starting the app:**
-- **Plug in your headphones or earphones first.** The subtitles listen to whatever Windows' default output is when the app starts. Windows often switches the default to newly plugged earphones, so check it again afterwards.
-- **Check the Windows defaults** (`mmsys.cpl`): output is your speakers or headphones, input is your real microphone. Never make the cable the default output.
+- **Plug in your headphones or earphones first.** The subtitles listen to Windows' default output as it is when the app starts, unless you choose a device under Settings → **Subtitles listen to**. Windows often switches the default to newly plugged earphones, so check it again afterwards.
+- **Check the Windows defaults:** output is your speakers or headphones, input is your real microphone. Never make the cable the default output. If it is, Settings shows a **Fix Windows sound defaults** button.
 
 **Google Meet** (⋮ → Settings → Audio):
 - Microphone: **CABLE Output (VB-Audio Virtual Cable)**
-- Speaker: the device that is Windows' default output (with dubbing: **Speakers**; see below). On ASUS laptops, **not** "AI Noise-cancelling Output".
+- Speaker: the device the subtitles listen to: "Same as system" for Windows' default output, or the device chosen under Settings → **Subtitles listen to** (with dubbing: **Speakers**; see below). On ASUS laptops, **not** "AI Noise-cancelling Output".
 - Leave Meet's own **Push to talk** off and keep your mic **unmuted** in Meet. The app only sends audio while you hold the key.
 - Turn **noise cancellation off** if your account shows it: it can clip synthetic speech.
 
 **Zoom** (Settings → Audio):
 - Microphone: **CABLE Output**
-- Speaker: your headphones or speakers (the Windows default output)
+- Speaker: the device the subtitles listen to (Windows' default output unless you chose one in Settings)
 - Untick **Automatically adjust microphone volume**, and set background noise suppression to **Low**.
 
 **How it behaves:**
@@ -238,7 +239,7 @@ The Markdown and SRT files are written when you quit. `python -m tools.export_se
 
 By default you *read* what the other side says. You can also hear their translated subtitles spoken in your earphones.
 
-**It needs an output the subtitles can't hear.** The subtitles listen to Windows' default output, where the meeting plays. So the dub must play on a *different* device. A setup that works (tested in a real Meet):
+**It needs an output the subtitles can't hear.** The subtitles listen to the output where the meeting plays (Windows' default, or the one chosen in Settings). So the dub must play on a *different* device. A setup that works (tested in a real Meet):
 
 | | Device |
 |---|---|
@@ -251,7 +252,7 @@ By default you *read* what the other side says. You can also hear their translat
 2. Make **Speakers** the default output again in `mmsys.cpl`.
 3. Start the app → right-click → Settings… → "Their side, spoken to you": choose **Play on**, a **Voice** (with Preview), tick **Speak their translation to me**, then **Save and restart**.
 
-**Save tests the device first.** It plays a 1.2 s voice clip on the device and measures whether the subtitle capture hears it. If it does, the device is refused with an explanation. The test uses speech because noise-cancelling outputs filter out test tones. A device set by hand in `.env` is tested once at startup. Results are kept in `out/dub_device_checks.json`. VB-Cable endpoints and the default output are always refused.
+**Save tests the device first.** It plays a 1.2 s voice clip on the device and measures whether the subtitle capture hears it. If it does, the device is refused with an explanation. The test uses speech because noise-cancelling outputs filter out test tones. A device set by hand in `.env` is tested once at startup. Results are kept in `out/dub_device_checks.json`. A result counts only for the output the subtitles listened to at the time. VB-Cable endpoints and the output the subtitles listen to are always refused.
 
 **Using it:** right-click the bar → **Speak their translation to me** switches it on and off instantly, without a restart. Subtitles keep running either way.
 
@@ -364,7 +365,8 @@ Every request, including every retry, goes through a client-side limiter:
 - **Windows only:** WASAPI loopback, VB-Cable and global hotkeys.
 - **The meeting hears only your translated voice,** unless you add VoiceMeeter.
 - **Push-to-talk only:** there is no automatic turn-taking.
-- **The app listens to the default output from when it started.** Switching Windows' default output mid-meeting needs a restart, e.g. from Settings.
+- **The app listens to the default output from when it started.** Switching Windows' default output mid-meeting needs a restart, e.g. from Settings (it notices the change and offers one).
+- **"Fix Windows sound defaults" uses an undocumented Windows interface,** the one behind the Sound control panel (SoundVolumeView and EarTrumpet use it too). If it fails, use `mmsys.cpl` as in [Step 2](#step-2-install-vb-audio-virtual-cable). Some outputs, such as ASUS's "AI Noise-cancelling Output", can't be made the main default.
 - **Local speech recognition** needs an NVIDIA GPU, a CUDA build of torch matching your driver, `transformers<5`, a torchaudio workaround, and 4.9 GB of gated weights. It's about twice as slow per sentence as hosted. Translation and speech can't run locally alongside it in 4 GB of VRAM.
 - **Runs from source only:** you need Python and the steps in [Setup](#setup).
 
@@ -380,9 +382,10 @@ Every request, including every retry, goes through a client-side limiter:
 | What you see | Cause and fix |
 |---|---|
 | The other side can't hear you | Did you start without `--mode`? Does the bar say "Hold Right Ctrl…"? Are you holding the key while you speak? Is Meet's mic CABLE Output and unmuted? |
-| "Stopped: Windows default output is VB-Cable…" | The cable is the default output. Set your speakers or headphones as the default playback device in `mmsys.cpl`. |
-| "Interpreting off: mic is VB-Cable…" | The cable is the default input. Choose your real mic in Settings, or set it as the Windows default recording device. |
-| No subtitles | Check that the meeting plays through Windows' default output, and that it was the default when the app started. `python -m tools.list_devices` shows the default. |
+| "Stopped: Windows' default output is VB-Cable…" | The cable is the default output. Right-click → Settings… → **Fix Windows sound defaults** → **Save and restart**. Or choose your speakers under **Subtitles listen to**. |
+| "Interpreting off: mic is VB-Cable…" | The cable is the default input. **Fix Windows sound defaults** in Settings, or choose your real mic there. |
+| "Stopped: The output subtitles listen to (…) isn't connected" | The device chosen under **Subtitles listen to** is unplugged. Plug it in, or choose another in Settings. |
+| No subtitles | Check that the meeting plays on the device the subtitles listen to (Settings → **Subtitles listen to**), and that it was connected when the app started. `python -m tools.list_devices` shows the devices. |
 | Subtitles for background noise or music | Raise `VAD_THRESHOLD`; `tools.vad_probe --sweep` helps choose. |
 | A sentence was never interpreted, or arrived very late; 429 in the log | The speech key's limit. Keep `BODHAN_SPEAK_RPM=7`, and switch dubbing off when you need to talk a lot. |
 | "Speak their translation" is greyed out | No safe dub device yet: choose one in Settings. Or the chosen device failed the leak test, and the status line says why. |
