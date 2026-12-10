@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/assets/cookbook-banner.png" alt="Bodhan AI Cookbook: open-source recipes that build the AI layer on Bodhan's Indic models (indic-transcribe, indic-translate, indic-speak, indic-ocr)" width="100%">
+  <img src=".github/assets/cookbook-banner.png" alt="Bodhan AI Cookbook: open-source recipes. Build an AI layer, an app, or both, on Bodhan's Indic models (indic-transcribe, indic-translate, indic-speak, indic-ocr)" width="100%">
 </p>
 
 # Bodhan AI Cookbook
