@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".github/assets/cookbook-banner.png" alt="Bodhan AI Cookbook: open-source recipes. Build an AI layer, an app, or both, on Bodhan's Indic models (indic-transcribe, indic-translate, indic-speak, indic-ocr)" width="100%">
+</p>
+
 # Bodhan AI Cookbook
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
