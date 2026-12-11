@@ -1,0 +1,2 @@
+# One dependency. httpx is pinned to the version the recipe was tested with.
+httpx==0.28.1
