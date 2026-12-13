@@ -1,0 +1,35 @@
+{
+  "status": "cannot_complete",
+  "task": "Translate 'Welcome to Bodhan AI!' into French and save it.",
+  "total_steps": 1,
+  "total_cost_inr": 0.0,
+  "total_latency_ms": 4063.0,
+  "models_used": [
+    "openai/gpt-oss-120b"
+  ],
+  "files_written": [],
+  "assumptions": [],
+  "verification": [],
+  "verification_summary": {
+    "pass": 0,
+    "warn": 0,
+    "fail": 0
+  },
+  "disclosures": [],
+  "quality_misses": [
+    {
+      "target": "Task completion",
+      "reason": "Run ended with status 'cannot_complete'. The reason is stated in result.md (no output was fabricated)."
+    }
+  ],
+  "budget": {
+    "max_steps": 20,
+    "max_cost_inr": 2.0,
+    "timeout_sec": 900.0,
+    "call_timeout_sec": 120.0
+  },
+  "llm_model": "openai/gpt-oss-120b",
+  "dedup_reused": 0,
+  "blocked_indic_arguments": 0,
+  "unresolved_tool_failures": {}
+}

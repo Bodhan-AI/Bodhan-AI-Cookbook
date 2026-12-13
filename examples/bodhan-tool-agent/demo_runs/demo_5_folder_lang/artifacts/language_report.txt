@@ -1,0 +1,11 @@
+Report on audio clips language identification:
+
+1. clip_1.wav
+   - Transcript saved in: clip_1_transcript.txt
+   - Detected language: Tamil
+
+2. clip_2.wav
+   - Transcript saved in: clip_2_transcript.txt
+   - Detected language: Hindi
+
+The transcript files are located in the same artifacts directory.
