@@ -92,8 +92,9 @@ Ideas waiting for a contributor: exam paper reader (OCR → translate), multilin
 | Integration | Description |
 |---|---|
 | [OpenAI SDK](integrations/openai_sdk/) | Using Bodhan's OpenAI-compatible `/v1` routes through the official `openai` Python and Node packages |
+| [Pipecat](integrations/pipecat/) | `indic-transcribe` and `indic-speak` as Pipecat speech services, with a Hindi voice agent you talk to in the browser |
 
-LiveKit, Pipecat, Twilio/Exotel, n8n, Vercel AI SDK and LangChain guides are open for contribution; see [`integrations/README.md`](integrations/README.md).
+LiveKit, Twilio/Exotel, n8n, Vercel AI SDK and LangChain guides are open for contribution; see [`integrations/README.md`](integrations/README.md).
 
 ## Contributing
 

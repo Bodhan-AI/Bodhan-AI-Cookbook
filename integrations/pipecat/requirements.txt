@@ -1,0 +1,4 @@
+pipecat-ai[openai,runner,silero,webrtc]==1.18.0
+pipecat-bodhan-stt==0.1.0
+pipecat-bodhan-tts==0.1.0
+python-dotenv==1.2.4
