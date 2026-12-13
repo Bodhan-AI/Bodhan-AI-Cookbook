@@ -1,0 +1,61 @@
+{
+  "status": "completed",
+  "task": "Check all audio clips in this folder, transcribe them, and tell me which clip is Tamil and which clip is Hindi. Save a report.",
+  "total_steps": 7,
+  "total_cost_inr": 0.01667,
+  "total_latency_ms": 80547.0,
+  "models_used": [
+    "indic-transcribe",
+    "openai/gpt-oss-120b"
+  ],
+  "files_written": [
+    "artifacts/clip_1_transcript.txt",
+    "artifacts/clip_2_transcript.txt",
+    "artifacts/language_report.txt"
+  ],
+  "assumptions": [
+    "Expanded folder C:\\Users\\WELCOME\\Bodhan-AI-Cookbook\\examples\\bodhan-tool-agent\\sample_clips into 2 file(s).",
+    "Output path 'C:\\\\Users\\\\WELCOME\\\\Bodhan-AI-Cookbook\\\\examples\\\\bodhan-tool-agent\\\\sample_clips\\\\clip_1_transcript.txt' was outside the run folder; saved to artifacts/clip_1_transcript.txt instead.",
+    "Audio language was not stated; the model was asked to auto-detect it."
+  ],
+  "verification": [
+    {
+      "step": 2,
+      "tool": "transcribe_audio",
+      "check": "speech recognised",
+      "status": "pass",
+      "detail": "72 characters from 1 chunk(s)."
+    },
+    {
+      "step": 4,
+      "tool": "transcribe_audio",
+      "check": "speech recognised",
+      "status": "pass",
+      "detail": "122 characters from 1 chunk(s)."
+    },
+    {
+      "step": 6,
+      "tool": "write_artifact",
+      "check": "file written",
+      "status": "pass",
+      "detail": "language_report.txt: 311 bytes"
+    }
+  ],
+  "verification_summary": {
+    "pass": 3,
+    "warn": 0,
+    "fail": 0
+  },
+  "disclosures": [],
+  "quality_misses": [],
+  "budget": {
+    "max_steps": 20,
+    "max_cost_inr": 2.0,
+    "timeout_sec": 900.0,
+    "call_timeout_sec": 120.0
+  },
+  "llm_model": "openai/gpt-oss-120b",
+  "dedup_reused": 0,
+  "blocked_indic_arguments": 1,
+  "unresolved_tool_failures": {}
+}

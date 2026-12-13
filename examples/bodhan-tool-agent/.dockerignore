@@ -1,0 +1,13 @@
+.git
+.env
+.venv
+out*/
+demo_runs/
+.bodhan_cache/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+*.wav
+*.mp3
+*.mp4

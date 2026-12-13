@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bodhan-tool-agent"
+version = "0.1.0"
+description = "Standalone MCP stdio server exposing Bodhan Indic ASR, translation, TTS and OCR as typed tools."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = [
+    "mcp==2.3.0",
+    "fastmcp==4.2.9",
+    "openai==3.54.0",
+    "httpx==0.28.1",
+    "pydantic==2.14.3",
+    "pymupdf==1.26.7",
+    "pydub==0.25.1",
+    "pillow==13.0.0",
+    "python-dotenv==1.2.4",
+    "imageio-ffmpeg==0.8.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "pytest-asyncio==1.4.1.post1", "ruff==0.16.8"]
+
+[project.scripts]
+bodhan-mcp = "bodhan_mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E731", "B905", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# FastMCP reads parameter descriptions from Field(...) defaults.
+"src/bodhan_mcp/server.py" = ["B008"]
