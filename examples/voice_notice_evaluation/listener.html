@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src data:; form-action 'none'">
+<title>Two announcements</title>
+<style>
+  body { background:#f8f8f1; color:#103a31; margin:5vh auto; padding:0 1rem; max-width:30rem; font:1rem/1.5 system-ui,sans-serif }
+  h1 { font-size:2rem; line-height:1.2 }
+  small { font-weight:700; text-transform:uppercase; letter-spacing:.1em }
+  fieldset { padding:0; border:0; margin:1rem 0 }
+  input, select, button, audio { width:100%; font:inherit; margin:.4rem 0 1rem; box-sizing:border-box }
+  input, select, button { border:1px solid #55766e; padding:.7rem; border-radius:.5rem; background:white; color:inherit }
+  button { border:none; background:#103a31; color:white; font-weight:bold; cursor:pointer }
+  button:disabled { opacity:.55 }
+  #status { color:#435952 }
+</style>
+<main>
+  <small id="progress">Listening test</small>
+  <h1>What did you hear?</h1>
+  <p id="status" role="status">Play the full clip before answering. You can replay it.</p>
+  <audio controls></audio>
+  <form>
+    <fieldset disabled>
+      <label>What event is this about?
+        <input name="event" placeholder="If unclear, write “unclear”" required maxlength="160" autocomplete="off">
+      </label>
+      <label>When would you go?
+        <select name="hour" required><option value="">Choose an answer</option></select>
+      </label>
+      <button>Next announcement</button>
+    </fieldset>
+  </form>
+  <p>Keep names and personal details out of your answers. This page works offline. Return the downloaded file to the person who sent you this test.</p>
+</main>
+<script>
+const pack = __PACK__;
+const audio = document.querySelector("audio");
+const form = document.querySelector("form");
+const fields = document.querySelector("fieldset");
+const button = document.querySelector("button");
+const statusText = document.querySelector("#status");
+const answers = [];
+
+for (const option of pack.options) {
+  const label = option === "ask" ? "Ask first" : option + " pm";
+  form.elements.hour.add(new Option(label, option));
+}
+function showClip(i) {
+  document.querySelector("#progress").textContent = "Announcement " + (i + 1) + " of 2";
+  fields.disabled = true;
+  form.reset();
+  audio.src = "data:audio/wav;base64," + pack.clips[i];
+  if (i === 1) button.textContent = "Download answers";
+}
+audio.onended = () => { fields.disabled = false; };
+audio.onerror = () => {
+  fields.disabled = true;
+  statusText.textContent = "Audio failed to load. Stop and tell the sender.";
+};
+form.onsubmit = (e) => {
+  e.preventDefault();
+  const event = form.elements.namedItem("event").value.trim();
+  if (fields.disabled || !event) return;
+  audio.pause();
+  answers[answers.length ? 1 : 0] = {event, hour: form.elements.hour.value};
+  if (answers.length === 1) return showClip(1);
+
+  const file = new Blob([JSON.stringify({id: pack.id, answers})], {type:"application/json"});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = "answers-" + pack.id + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  button.textContent = "Download again";
+  statusText.textContent = "Return one copy of the answers file to the sender.";
+};
+showClip(0);
+</script>
+</html>
