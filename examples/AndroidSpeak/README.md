@@ -31,10 +31,17 @@ when you'd rather not speak out loud.
    or JDK to run that step itself, so `gradle/wrapper/gradle-wrapper.jar` is not checked in.
    Alternatively, if you have Gradle installed, run `gradle wrapper` once from this folder.
 2. Let Gradle sync (it will fetch Compose, Retrofit, DataStore, etc. from Google/Maven Central).
-3. Run the app on a device or emulator with a microphone. **On first launch it takes you
-   straight to Settings** — paste your Bodhan API key there (it's stored in
-   `EncryptedSharedPreferences`, not plain text), pick "My language" and "Local language," then
-   go back to start talking.
+3. Obtain keys for `indic-transcribe`, `indic-translate` and `indic-speak` from the
+   [Bodhan console](https://console.bodhan.ai/). Leave `.env.example` blank. AndroidSpeak
+   reads the keys from its Settings screen and does not load a `.env` file.
+
+## Run
+
+1. Run the app on a device or emulator with a microphone.
+2. In **Settings**, enter the matching **Transcribe**, **Translate** and **Speak** keys
+   and tap **Save**. Choose **My language** and **Local language**.
+3. Return to the conversation screen, tap the microphone for your language and speak.
+   Check the transcript and translation before replaying the audio.
 
 ## Assumptions worth double-checking against Bodhan's actual docs
 

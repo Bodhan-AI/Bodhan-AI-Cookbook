@@ -73,6 +73,12 @@ def test_env_example_placeholder_is_fine(recipe):
     assert list(check_security(recipe)) == []
 
 
+@pytest.mark.parametrize("filename", ["MainActivity.kt", "build.gradle.kts"])
+def test_kotlin_files_are_scanned_for_secrets(recipe, filename):
+    (recipe / filename).write_text(f'val key = "{FAKE_SK}"\n')
+    assert has_errors(check_security(recipe))
+
+
 # --- structure --------------------------------------------------------------
 
 def test_missing_readme_is_an_error(recipe):
@@ -129,6 +135,21 @@ def test_js_recipe_needs_package_json(tmp_path):
     assert any("package.json" in f.message for f in check_structure(root))
 
 
+def test_kotlin_recipe_needs_app_source_and_env_example(recipe):
+    (recipe / "good_recipe.ipynb").unlink()
+    (recipe / "requirements.txt").unlink()
+    (recipe / "build.gradle.kts").write_text("plugins {}\n")
+    assert any("no notebook or source" in f.message for f in check_structure(recipe))
+
+    src = recipe / "app/src/main/java"
+    src.mkdir(parents=True)
+    (src / "MainActivity.kt").write_text("class MainActivity\n")
+    assert run_all(recipe) == []
+
+    (recipe / ".env.example").unlink()
+    assert any(".env.example is missing" in f.message for f in check_structure(recipe))
+
+
 # --- api --------------------------------------------------------------------
 
 @pytest.mark.parametrize("src", [
@@ -144,6 +165,11 @@ def test_deprecated_model_ids_are_errors(recipe, src):
 
 def test_unknown_indic_model_is_an_error(recipe):
     (recipe / "app.py").write_text('model = "indic-imaginary"\n')
+    assert has_errors(check_api(recipe))
+
+
+def test_kotlin_typed_model_default_is_checked(recipe):
+    (recipe / "Request.kt").write_text('data class Request(val model: String = "indic-imaginary")\n')
     assert has_errors(check_api(recipe))
 
 
