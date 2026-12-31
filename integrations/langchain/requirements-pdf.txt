@@ -1,0 +1,2 @@
+# Optional PDF rasterization dependency for BodhanOCRLoader (Apache-2.0 / BSD-3-Clause via PDFium)
+pypdfium2==5.15.2
