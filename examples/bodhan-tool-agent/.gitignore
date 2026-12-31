@@ -1,0 +1,31 @@
+# Run outputs and caches (keep curated demo evidence in demo_runs/ instead)
+out*/
+.bodhan_cache/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Secrets
+.env
+
+# Media: never commit audio/video, link it from the README instead
+*.wav
+*.mp3
+*.m4a
+*.mp4
+*.ogg
+*.flac
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

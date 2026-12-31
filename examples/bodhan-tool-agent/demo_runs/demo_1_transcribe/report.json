@@ -1,0 +1,68 @@
+{
+  "status": "completed",
+  "task": "Transcribe this audio clip, make an SRT subtitle file, and write a short English summary of what is said.",
+  "total_steps": 6,
+  "total_cost_inr": 0.01167,
+  "total_latency_ms": 116703.0,
+  "models_used": [
+    "indic-transcribe",
+    "openai/gpt-oss-120b"
+  ],
+  "files_written": [
+    "artifacts/sample_hindi.srt",
+    "artifacts/sample_hindi_transcript.txt",
+    "artifacts/summary.md"
+  ],
+  "assumptions": [
+    "Output path 'C:\\\\Users\\\\WELCOME\\\\Bodhan-AI-Cookbook\\\\sample_data\\\\sample_hindi_transcript.txt' was outside the run folder; saved to artifacts/sample_hindi_transcript.txt instead.",
+    "Output folder 'C:\\\\Users\\\\WELCOME\\\\Bodyan-AI-Cookbook\\\\examples\\\\bodhan-tool-agent\\\\demo_runs\\\\demo_1_transcribe\\\\artifacts' was outside the run folder; used the artifacts folder instead.",
+    "The intended artifacts directory is 'C:\\Users\\WELCOME\\Bodhan-AI-Cookbook\\examples\\bodhan-tool-agent\\demo_runs\\demo_1_transcribe\\artifacts' (typo in previous write)."
+  ],
+  "verification": [
+    {
+      "step": 2,
+      "tool": "transcribe_audio",
+      "check": "speech recognised",
+      "status": "pass",
+      "detail": "82 characters from 1 chunk(s)."
+    },
+    {
+      "step": 2,
+      "tool": "transcribe_audio",
+      "check": "script matches 'hi'",
+      "status": "pass",
+      "detail": "100% of letters are in the expected script."
+    },
+    {
+      "step": 4,
+      "tool": "write_artifact",
+      "check": "file written",
+      "status": "pass",
+      "detail": "summary.md: 180 bytes"
+    },
+    {
+      "step": 5,
+      "tool": "write_artifact",
+      "check": "file written",
+      "status": "pass",
+      "detail": "summary.md: 180 bytes"
+    }
+  ],
+  "verification_summary": {
+    "pass": 4,
+    "warn": 0,
+    "fail": 0
+  },
+  "disclosures": [],
+  "quality_misses": [],
+  "budget": {
+    "max_steps": 20,
+    "max_cost_inr": 2.0,
+    "timeout_sec": 900.0,
+    "call_timeout_sec": 120.0
+  },
+  "llm_model": "openai/gpt-oss-120b",
+  "dedup_reused": 0,
+  "blocked_indic_arguments": 0,
+  "unresolved_tool_failures": {}
+}

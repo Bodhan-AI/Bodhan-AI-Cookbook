@@ -1,0 +1,54 @@
+{
+  "status": "halted_budget_exceeded",
+  "task": "Transcribe this audio clip, make an SRT subtitle file, and write a short English summary of what is said.",
+  "total_steps": 2,
+  "total_cost_inr": 0.0,
+  "total_latency_ms": 5359.0,
+  "models_used": [
+    "indic-transcribe"
+  ],
+  "files_written": [
+    "artifacts/transcript_hindi.txt"
+  ],
+  "assumptions": [
+    "Output path 'transcript_hindi.txt' was outside the run folder; saved to artifacts/transcript_hindi.txt instead."
+  ],
+  "verification": [
+    {
+      "step": 2,
+      "tool": "transcribe_audio",
+      "check": "speech recognised",
+      "status": "pass",
+      "detail": "82 characters from 1 chunk(s)."
+    },
+    {
+      "step": 2,
+      "tool": "transcribe_audio",
+      "check": "script matches 'hi'",
+      "status": "pass",
+      "detail": "100% of letters are in the expected script."
+    }
+  ],
+  "verification_summary": {
+    "pass": 2,
+    "warn": 0,
+    "fail": 0
+  },
+  "disclosures": [],
+  "quality_misses": [
+    {
+      "target": "Task completion",
+      "reason": "Run ended with status 'halted_budget_exceeded'. The reason is stated in result.md (no output was fabricated)."
+    }
+  ],
+  "budget": {
+    "max_steps": 2,
+    "max_cost_inr": 2.0,
+    "timeout_sec": 900.0,
+    "call_timeout_sec": 120.0
+  },
+  "llm_model": "openai/gpt-oss-120b",
+  "dedup_reused": 0,
+  "blocked_indic_arguments": 0,
+  "unresolved_tool_failures": {}
+}

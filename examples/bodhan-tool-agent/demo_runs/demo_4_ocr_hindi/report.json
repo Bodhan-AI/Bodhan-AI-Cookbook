@@ -1,0 +1,106 @@
+{
+  "status": "completed",
+  "task": "Read the text from this document image, summarize it in English, and generate Hindi audio for the summary.",
+  "total_steps": 10,
+  "total_cost_inr": 0.29049,
+  "total_latency_ms": 187844.0,
+  "models_used": [
+    "indic-ocr",
+    "indic-speak",
+    "indic-transcribe",
+    "indic-translate",
+    "openai/gpt-oss-120b"
+  ],
+  "files_written": [
+    "artifacts/sample_doc_ocr.txt",
+    "artifacts/summary.txt",
+    "artifacts/summary_hi.txt",
+    "artifacts/summary_hi.wav"
+  ],
+  "assumptions": [
+    "Output path 'C:\\\\Users\\\\WELCOME\\\\Bodhan-AI-Cookbook\\\\examples\\\\bodhan-tool-agent\\\\sample_doc_ocr.txt' was outside the run folder; saved to artifacts/sample_doc_ocr.txt instead.",
+    "The OCR extracted text is in English, so source language for translation is set to 'en'.",
+    "Using default female voice for Hindi synthesis as no gender specified.",
+    "Will generate Hindi audio using female voice and verify by transcribing the result."
+  ],
+  "verification": [
+    {
+      "step": 2,
+      "tool": "extract_text_ocr",
+      "check": "all pages complete",
+      "status": "pass",
+      "detail": "1 page(s) read fully."
+    },
+    {
+      "step": 4,
+      "tool": "write_artifact",
+      "check": "file written",
+      "status": "pass",
+      "detail": "summary.txt: 119 bytes"
+    },
+    {
+      "step": 5,
+      "tool": "translate_text",
+      "check": "complete (not truncated)",
+      "status": "pass",
+      "detail": "1 chunk(s), none truncated."
+    },
+    {
+      "step": 5,
+      "tool": "translate_text",
+      "check": "covers whole source",
+      "status": "pass",
+      "detail": "Length ratio 1.04 is plausible."
+    },
+    {
+      "step": 5,
+      "tool": "translate_text",
+      "check": "script matches 'hi'",
+      "status": "pass",
+      "detail": "100% of letters are in the expected script."
+    },
+    {
+      "step": 8,
+      "tool": "synthesize_speech",
+      "check": "audio duration plausible",
+      "status": "pass",
+      "detail": "10.0s for 122 chars (12.2 chars/s)."
+    },
+    {
+      "step": 8,
+      "tool": "synthesize_speech",
+      "check": "back-transcription matches input",
+      "status": "pass",
+      "detail": "Similarity 0.97 (pass>=0.60, warn>=0.35). Low values suggest omitted or repeated speech."
+    },
+    {
+      "step": 8,
+      "tool": "synthesize_speech",
+      "check": "AI-generated disclosure",
+      "status": "pass",
+      "detail": "Labelled in result.md and report.json and embedded in file metadata."
+    }
+  ],
+  "verification_summary": {
+    "pass": 8,
+    "warn": 0,
+    "fail": 0
+  },
+  "disclosures": [
+    {
+      "file": "artifacts/summary_hi.wav",
+      "label": "AI-generated audio (Bodhan Indic-Speak)"
+    }
+  ],
+  "quality_misses": [],
+  "budget": {
+    "max_steps": 20,
+    "max_cost_inr": 2.0,
+    "timeout_sec": 900.0,
+    "call_timeout_sec": 120.0
+  },
+  "llm_model": "openai/gpt-oss-120b",
+  "dedup_reused": 0,
+  "blocked_indic_arguments": 0,
+  "unresolved_tool_failures": {}
+}
