@@ -1,4 +1,7 @@
 *.iml
+.env
+.env.*
+!.env.example
 .gradle/
 /local.properties
 /.idea/
